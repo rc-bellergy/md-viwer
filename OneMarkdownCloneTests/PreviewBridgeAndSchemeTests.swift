@@ -33,6 +33,20 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
         }
     }
 
+    private final class MockNavigationAction: WKNavigationAction {
+        private let mockNavigationType: WKNavigationType
+        private let mockRequest: URLRequest
+
+        init(navigationType: WKNavigationType, url: URL) {
+            self.mockNavigationType = navigationType
+            self.mockRequest = URLRequest(url: url)
+            super.init()
+        }
+
+        override var navigationType: WKNavigationType { mockNavigationType }
+        override var request: URLRequest { mockRequest }
+    }
+
     func testLocalImageSchemeHandlerResolvesAllowedAndBlocksTraversal() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let docDir = root.appendingPathComponent("notes")
@@ -302,5 +316,105 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
         await controller.flushRender()
         let pausedHTML = try await webView.evaluateJavaScript("document.getElementById('content').innerHTML") as? String ?? ""
         XCTAssertFalse(pausedHTML.contains("Replaced While Paused"))
+    }
+
+    @MainActor
+    func testLinkActivatedNavigationPolicyInterceptsExternalLinksAndBlocksShellReplacement() throws {
+        var openedURLs: [URL] = []
+        let controller = PreviewController(openExternalURL: { openedURLs.append($0) })
+        let webView = WKWebView(frame: .zero)
+        controller.attach(webView: webView)
+
+        let shellURL = try XCTUnwrap(Bundle(for: AppSettings.self).url(forResource: "preview-shell", withExtension: "html"))
+
+        func evaluatePolicy(_ type: WKNavigationType, url: URL) -> WKNavigationActionPolicy {
+            var resolvedPolicy: WKNavigationActionPolicy?
+            let action = MockNavigationAction(navigationType: type, url: url)
+            controller.webView(webView, decidePolicyFor: action) { policy in
+                resolvedPolicy = policy
+            }
+            return resolvedPolicy ?? .cancel
+        }
+
+        let httpsURL = URL(string: "https://example.com/docs")!
+        XCTAssertEqual(evaluatePolicy(.linkActivated, url: httpsURL), .cancel)
+        XCTAssertEqual(openedURLs, [httpsURL])
+
+        let mailtoURL = URL(string: "mailto:hello@example.com")!
+        XCTAssertEqual(evaluatePolicy(.linkActivated, url: mailtoURL), .cancel)
+        XCTAssertEqual(openedURLs, [httpsURL, mailtoURL])
+
+        let fragmentURL = URL(string: shellURL.absoluteString + "#heading-one")!
+        XCTAssertEqual(evaluatePolicy(.linkActivated, url: fragmentURL), .allow)
+        XCTAssertEqual(openedURLs.count, 2)
+
+        let fileURL = URL(fileURLWithPath: "/tmp/other.md")
+        XCTAssertEqual(evaluatePolicy(.linkActivated, url: fileURL), .cancel)
+        XCTAssertEqual(openedURLs.count, 2)
+
+        let otherFileFragmentURL = URL(string: shellURL.deletingLastPathComponent().appendingPathComponent("notes.md").absoluteString + "#sec")!
+        XCTAssertEqual(evaluatePolicy(.linkActivated, url: otherFileFragmentURL), .cancel)
+        XCTAssertEqual(openedURLs.count, 2)
+
+        let localImageLinkURL = URL(string: "omd-local://doc/chart.png")!
+        XCTAssertEqual(evaluatePolicy(.linkActivated, url: localImageLinkURL), .cancel)
+        XCTAssertEqual(openedURLs.count, 2)
+
+        XCTAssertEqual(evaluatePolicy(.other, url: shellURL), .allow)
+    }
+
+    @MainActor
+    func testReattachingNewWebViewResetsLoadStateAndReloadsShell() async throws {
+        let suiteName = "PreviewReattachTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = AppSettings(userDefaults: defaults)
+        let controller = PreviewController()
+
+        let webView1 = WKWebView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+        controller.attach(webView: webView1)
+        controller.loadShellIfNeeded()
+
+        let firstLoaded = XCTestExpectation(description: "First webView shell loads")
+        let poll1 = Task {
+            for _ in 0..<100 {
+                if controller.isShellLoaded {
+                    firstLoaded.fulfill()
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+        }
+        await fulfillment(of: [firstLoaded], timeout: 6.0)
+        poll1.cancel()
+
+        controller.scheduleRender(markdown: "# First View", settings: settings)
+        await controller.flushRender()
+        let html1 = try await webView1.evaluateJavaScript("document.getElementById('content').innerHTML") as? String ?? ""
+        XCTAssertTrue(html1.contains("First View"))
+
+        let webView2 = WKWebView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+        controller.attach(webView: webView2)
+        XCTAssertFalse(controller.isShellLoaded)
+
+        controller.loadShellIfNeeded()
+        let secondLoaded = XCTestExpectation(description: "Second webView shell loads")
+        let poll2 = Task {
+            for _ in 0..<100 {
+                if controller.isShellLoaded {
+                    secondLoaded.fulfill()
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+        }
+        await fulfillment(of: [secondLoaded], timeout: 6.0)
+        poll2.cancel()
+
+        controller.scheduleRender(markdown: "# Second View", settings: settings)
+        await controller.flushRender()
+        let html2 = try await webView2.evaluateJavaScript("document.getElementById('content').innerHTML") as? String ?? ""
+        XCTAssertTrue(html2.contains("Second View"))
     }
 }

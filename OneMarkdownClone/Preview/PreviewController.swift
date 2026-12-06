@@ -9,17 +9,23 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate 
     @Published private(set) var isShellLoaded: Bool = false
 
     private let themeManager: ThemeManager
+    private let openExternalURL: (URL) -> Void
     private let debounceNanoseconds: UInt64 = 100_000_000
 
     private var hasInitiatedShellLoad = false
+    private var loadedShellURL: URL?
     private var pendingRenderPayload: RenderPayload?
     private var pendingThemePayload: ThemeStylePayload?
     private var pendingScrollTarget: (line: Int, progress: Double)?
     private var debounceTask: Task<Void, Never>?
     private var activeRenderTask: Task<Void, Never>?
 
-    init(themeManager: ThemeManager = .shared) {
+    init(
+        themeManager: ThemeManager = .shared,
+        openExternalURL: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) }
+    ) {
         self.themeManager = themeManager
+        self.openExternalURL = openExternalURL
         super.init()
     }
 
@@ -29,6 +35,15 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate 
     }
 
     func attach(webView: WKWebView) {
+        if self.webView !== webView {
+            debounceTask?.cancel()
+            debounceTask = nil
+            activeRenderTask?.cancel()
+            activeRenderTask = nil
+            hasInitiatedShellLoad = false
+            isShellLoaded = false
+            loadedShellURL = nil
+        }
         self.webView = webView
         webView.navigationDelegate = self
     }
@@ -39,6 +54,7 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate 
 
         hasInitiatedShellLoad = true
         isShellLoaded = false
+        loadedShellURL = shellURL
         webView.loadFileURL(shellURL, allowingReadAccessTo: shellURL.deletingLastPathComponent())
     }
 
@@ -113,6 +129,7 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate 
     // MARK: - WKNavigationDelegate
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard webView === self.webView else { return }
         isShellLoaded = true
         applyPendingThemeIfNeeded()
 
@@ -135,20 +152,57 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate 
         decidePolicyFor navigationAction: WKNavigationAction,
         decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
     ) {
-        guard let url = navigationAction.request.url else {
-            decisionHandler(.allow)
-            return
+        let policy = navigationPolicy(
+            for: navigationAction.navigationType,
+            url: navigationAction.request.url,
+            currentShellURL: webView.url ?? loadedShellURL
+        )
+        decisionHandler(policy)
+    }
+
+    func navigationPolicy(
+        for navigationType: WKNavigationType,
+        url: URL?,
+        currentShellURL: URL?
+    ) -> WKNavigationActionPolicy {
+        guard let url else {
+            return .allow
         }
 
-        if navigationAction.navigationType == .linkActivated {
-            if let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
-                NSWorkspace.shared.open(url)
-                decisionHandler(.cancel)
-                return
+        if navigationType == .linkActivated {
+            if let scheme = url.scheme?.lowercased(),
+               scheme == "http" || scheme == "https" || scheme == "mailto" {
+                openExternalURL(url)
+                return .cancel
             }
+            if isSameDocumentFragmentNavigation(url, currentShellURL: currentShellURL) {
+                return .allow
+            }
+            return .cancel
         }
 
-        decisionHandler(.allow)
+        return .allow
+    }
+
+    private func isSameDocumentFragmentNavigation(_ url: URL, currentShellURL: URL?) -> Bool {
+        guard url.fragment != nil else { return false }
+        let shellURL = currentShellURL ?? loadedShellURL ?? resolvePreviewShellURL()
+        guard let shellURL else { return false }
+
+        var targetComponents = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        var shellComponents = URLComponents(url: shellURL, resolvingAgainstBaseURL: false)
+        targetComponents?.fragment = nil
+        shellComponents?.fragment = nil
+
+        guard let targetBase = targetComponents?.url,
+              let shellBase = shellComponents?.url,
+              targetBase.isFileURL,
+              shellBase.isFileURL else {
+            return false
+        }
+
+        return targetBase.standardizedFileURL.resolvingSymlinksInPath().path
+            == shellBase.standardizedFileURL.resolvingSymlinksInPath().path
     }
 
     // MARK: - Private
