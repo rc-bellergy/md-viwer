@@ -22,7 +22,7 @@ struct PreferencesView: View {
                     Label("Themes", systemImage: "paintbrush")
                 }
         }
-        .frame(width: 560, height: 610)
+        .frame(width: 580, height: 730)
     }
 }
 

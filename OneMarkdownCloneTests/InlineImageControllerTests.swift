@@ -277,4 +277,24 @@ final class InlineImageControllerTests: XCTestCase {
             accuracy: 0.5
         )
     }
+
+    func testInlineImageControllerResolvesSubfolderPrefixAndDetectsUnresolvedLocalImages() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let assetsDir = root.appendingPathComponent("assets")
+        try FileManager.default.createDirectory(at: assetsDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        try createTinyPNG(at: assetsDir.appendingPathComponent("shot.png"))
+
+        let md = "![ok](assets/shot.png)\n![missing](assets/missing.png)"
+        let controller = InlineImageController()
+        controller.update(text: md, documentDirectory: nil, authorizedFolders: [assetsDir], mode: .showInEditor)
+
+        let matches = controller.matches()
+        XCTAssertEqual(matches.count, 2)
+        XCTAssertNotNil(matches[0].resolvedURL)
+        XCTAssertNil(matches[1].resolvedURL)
+        XCTAssertTrue(InlineImageController.hasUnresolvedLocalImages(in: md, documentDirectory: nil, authorizedFolders: [assetsDir]))
+        XCTAssertFalse(InlineImageController.hasUnresolvedLocalImages(in: "![ok](assets/shot.png)", documentDirectory: nil, authorizedFolders: [assetsDir]))
+    }
 }

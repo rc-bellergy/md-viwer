@@ -594,4 +594,37 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
         let html2 = try await webView2.evaluateJavaScript("document.getElementById('content').innerHTML") as? String ?? ""
         XCTAssertTrue(html2.contains("Fresh View"))
     }
+
+    func testLocalImageSchemeHandlerMatchesSubfolderPrefixAndIgnoresRevisionQueryParam() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let docDir = root.appendingPathComponent("docs")
+        let assetsDir = docDir.appendingPathComponent("assets")
+        try FileManager.default.createDirectory(at: assetsDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let imageURL = assetsDir.appendingPathComponent("step4.png")
+        try Data([0x89, 0x50, 0x4E, 0x47]).write(to: imageURL)
+
+        // Only the "assets" subfolder is authorized, while Markdown references "assets/step4.png"
+        let handler = LocalImageSchemeHandler(
+            documentDirectoryProvider: { nil },
+            authorizedFoldersProvider: { [assetsDir] }
+        )
+
+        let url = URL(string: "omd-local://doc?path=assets%2Fstep4.png&rev=2")!
+        XCTAssertEqual(handler.resolveURL(for: url)?.standardizedFileURL, imageURL.standardizedFileURL)
+    }
+
+    func testPreviewBridgeEncodesAuthorizationRevisionInRenderPayload() throws {
+        let payload = RenderPayload(
+            markdown: "![pic](pic.png)",
+            breaks: true,
+            enableTOC: false,
+            enableLaTeX: false,
+            latexConfig: .default,
+            authorizationRevision: 3
+        )
+        let script = try PreviewBridge.encodeRenderScript(payload)
+        XCTAssertTrue(script.contains("\"authorizationRevision\":3"))
+    }
 }

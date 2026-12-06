@@ -78,7 +78,8 @@ struct MarkdownPreviewView: NSViewRepresentable {
             enableLaTeX: settings.enableLaTeX,
             latexConfig: settings.latexConfig,
             documentDirectory: coordinator.documentDirectory,
-            authorizedFolders: coordinator.authorizedFolders
+            authorizedFolders: coordinator.authorizedFolders,
+            authorizationRevision: settings.authorizationRevision
         )
 
         if force || coordinator.wasPaused || coordinator.lastRenderSignature != renderSignature {
@@ -113,5 +114,6 @@ struct MarkdownPreviewView: NSViewRepresentable {
         let latexConfig: LaTeXConfig
         let documentDirectory: URL?
         let authorizedFolders: [URL]
+        let authorizationRevision: Int
     }
 }

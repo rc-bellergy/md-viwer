@@ -64,7 +64,8 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate 
             breaks: settings.singleNewlineBreaks,
             enableTOC: settings.enableTOC,
             enableLaTeX: settings.enableLaTeX,
-            latexConfig: settings.latexConfig
+            latexConfig: settings.latexConfig,
+            authorizationRevision: settings.authorizationRevision
         )
         pendingRenderPayload = payload
         debounceTask?.cancel()

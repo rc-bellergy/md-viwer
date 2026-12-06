@@ -6,6 +6,23 @@ struct RenderPayload: Encodable, Equatable {
     let enableTOC: Bool
     let enableLaTeX: Bool
     let latexConfig: LaTeXConfig
+    let authorizationRevision: Int
+
+    init(
+        markdown: String,
+        breaks: Bool,
+        enableTOC: Bool,
+        enableLaTeX: Bool,
+        latexConfig: LaTeXConfig,
+        authorizationRevision: Int = 0
+    ) {
+        self.markdown = markdown
+        self.breaks = breaks
+        self.enableTOC = enableTOC
+        self.enableLaTeX = enableLaTeX
+        self.latexConfig = latexConfig
+        self.authorizationRevision = authorizationRevision
+    }
 }
 
 struct ThemeStylePayload: Encodable, Equatable {

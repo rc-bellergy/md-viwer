@@ -341,9 +341,10 @@
                 return restored;
             }
 
-            function rewriteImageURL(href) {
+            function rewriteImageURL(href, authRev) {
                 if (!href) return '';
                 const trimmed = String(href).trim();
+                const revSuffix = Number(authRev) > 0 ? '&rev=' + encodeURIComponent(String(authRev)) : '';
                 if (/^(https?:|data:|omd-local:|mailto:|#)/i.test(trimmed)) {
                     return trimmed;
                 }
@@ -354,16 +355,16 @@
                         try {
                             pathname = decodeURIComponent(pathname);
                         } catch (_) {}
-                        return 'omd-local://abs?path=' + encodeURIComponent(pathname);
+                        return 'omd-local://abs?path=' + encodeURIComponent(pathname) + revSuffix;
                     } catch (_) {
-                        return 'omd-local://abs?path=' + encodeURIComponent(trimmed.replace(/^file:\/\//i, ''));
+                        return 'omd-local://abs?path=' + encodeURIComponent(trimmed.replace(/^file:\/\//i, '')) + revSuffix;
                     }
                 }
                 if (trimmed.startsWith('/')) {
-                    return 'omd-local://abs?path=' + encodeURIComponent(trimmed);
+                    return 'omd-local://abs?path=' + encodeURIComponent(trimmed) + revSuffix;
                 }
                 const normalizedRel = trimmed.replace(/^\.\//, '');
-                return 'omd-local://doc?path=' + encodeURIComponent(normalizedRel);
+                return 'omd-local://doc?path=' + encodeURIComponent(normalizedRel) + revSuffix;
             }
 
             function slugifyHeading(text, usedIDs) {
@@ -431,6 +432,7 @@
                 const enableLaTeX = Boolean(payload && payload.enableLaTeX);
                 const breaks = Boolean(payload && payload.breaks);
                 const latexConfig = (payload && payload.latexConfig) || {};
+                const authRev = (payload && payload.authorizationRevision) || 0;
 
                 const protectedResult = enableLaTeX
                     ? protectMathBlocks(markdown, latexConfig)
@@ -441,7 +443,7 @@
                 const renderer = new window.marked.Renderer();
 
                 renderer.image = function (href, title, text) {
-                    const rewritten = rewriteImageURL(href);
+                    const rewritten = rewriteImageURL(href, authRev);
                     if (!rewritten) return escapeHTML(text || '');
                     let tag = '<img src="' + escapeHTML(rewritten) + '" alt="' + escapeHTML(text || '') + '"';
                     if (title) {
