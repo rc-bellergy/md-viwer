@@ -15,6 +15,7 @@
 		A1B2C3D4E5F60718293A4B5C /* AppSettingsAndThemeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6E5D4C3B2A10987654321FE /* AppSettingsAndThemeTests.swift */; };
 		C20000000000000000000005 /* EditorBehaviorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000005 /* EditorBehaviorTests.swift */; };
 		D20000000000000000000002 /* InlineImageControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000002 /* InlineImageControllerTests.swift */; };
+		E20000000000000000000001 /* PreviewBridgeAndSchemeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000001 /* PreviewBridgeAndSchemeTests.swift */; };
 		B20000000000000000000001 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000001 /* AppSettings.swift */; };
 		B20000000000000000000002 /* ThemeManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000002 /* ThemeManager.swift */; };
 		B20000000000000000000003 /* LaTeXSettingsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000003 /* LaTeXSettingsSheet.swift */; };
@@ -27,6 +28,14 @@
 		C20000000000000000000003 /* HighlightingTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000003 /* HighlightingTextView.swift */; };
 		C20000000000000000000004 /* MarkdownEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000004 /* MarkdownEditorView.swift */; };
 		D20000000000000000000001 /* InlineImageController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000001 /* InlineImageController.swift */; };
+		E20000000000000000000002 /* LocalImageSchemeHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000002 /* LocalImageSchemeHandler.swift */; };
+		E20000000000000000000003 /* PreviewBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000003 /* PreviewBridge.swift */; };
+		E20000000000000000000004 /* PreviewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000004 /* PreviewController.swift */; };
+		E20000000000000000000005 /* MarkdownPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000005 /* MarkdownPreviewView.swift */; };
+		E20000000000000000000006 /* preview-shell.html in Resources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000006 /* preview-shell.html */; };
+		E20000000000000000000007 /* marked.min.js in Resources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000007 /* marked.min.js */; };
+		E20000000000000000000008 /* highlight.min.js in Resources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000008 /* highlight.min.js */; };
+		E20000000000000000000009 /* tex-svg.js in Resources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000009 /* tex-svg.js */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -50,6 +59,7 @@
 		F6E5D4C3B2A10987654321FE /* AppSettingsAndThemeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettingsAndThemeTests.swift; sourceTree = "<group>"; };
 		C10000000000000000000005 /* EditorBehaviorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorBehaviorTests.swift; sourceTree = "<group>"; };
 		D10000000000000000000002 /* InlineImageControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InlineImageControllerTests.swift; sourceTree = "<group>"; };
+		E10000000000000000000001 /* PreviewBridgeAndSchemeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewBridgeAndSchemeTests.swift; sourceTree = "<group>"; };
 		06AD3FC1C831D602F431E3FF /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		2C16A9567BF1BA03379542C1 /* OneMarkdownClone.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = OneMarkdownClone.entitlements; sourceTree = "<group>"; };
 		B10000000000000000000001 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
@@ -64,6 +74,14 @@
 		C10000000000000000000003 /* HighlightingTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HighlightingTextView.swift; sourceTree = "<group>"; };
 		C10000000000000000000004 /* MarkdownEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownEditorView.swift; sourceTree = "<group>"; };
 		D10000000000000000000001 /* InlineImageController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InlineImageController.swift; sourceTree = "<group>"; };
+		E10000000000000000000002 /* LocalImageSchemeHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalImageSchemeHandler.swift; sourceTree = "<group>"; };
+		E10000000000000000000003 /* PreviewBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewBridge.swift; sourceTree = "<group>"; };
+		E10000000000000000000004 /* PreviewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewController.swift; sourceTree = "<group>"; };
+		E10000000000000000000005 /* MarkdownPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownPreviewView.swift; sourceTree = "<group>"; };
+		E10000000000000000000006 /* preview-shell.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = "preview-shell.html"; sourceTree = "<group>"; };
+		E10000000000000000000007 /* marked.min.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = marked.min.js; sourceTree = "<group>"; };
+		E10000000000000000000008 /* highlight.min.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = highlight.min.js; sourceTree = "<group>"; };
+		E10000000000000000000009 /* tex-svg.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "tex-svg.js"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -125,6 +143,7 @@
 				F6E5D4C3B2A10987654321FE /* AppSettingsAndThemeTests.swift */,
 				C10000000000000000000005 /* EditorBehaviorTests.swift */,
 				D10000000000000000000002 /* InlineImageControllerTests.swift */,
+				E10000000000000000000001 /* PreviewBridgeAndSchemeTests.swift */,
 			);
 			path = OneMarkdownCloneTests;
 			sourceTree = "<group>";
@@ -162,7 +181,10 @@
 		18B7797BFD120A3549F26546 /* Preview */ = {
 			isa = PBXGroup;
 			children = (
-
+				E10000000000000000000002 /* LocalImageSchemeHandler.swift */,
+				E10000000000000000000003 /* PreviewBridge.swift */,
+				E10000000000000000000004 /* PreviewController.swift */,
+				E10000000000000000000005 /* MarkdownPreviewView.swift */,
 			);
 			path = Preview;
 			sourceTree = "<group>";
@@ -189,7 +211,9 @@
 		99D2E063917105F63F508EDA /* JS */ = {
 			isa = PBXGroup;
 			children = (
-
+				E10000000000000000000007 /* marked.min.js */,
+				E10000000000000000000008 /* highlight.min.js */,
+				E10000000000000000000009 /* tex-svg.js */,
 			);
 			path = JS;
 			sourceTree = "<group>";
@@ -207,6 +231,7 @@
 		97B07F43794761DE342FB55C /* Resources */ = {
 			isa = PBXGroup;
 			children = (
+				E10000000000000000000006 /* preview-shell.html */,
 				99D2E063917105F63F508EDA /* JS */,
 				C6D5CFD1219A9F2565D86CC7 /* Themes */,
 			);
@@ -297,6 +322,10 @@
 				B20000000000000000000005 /* one-teal.css in Resources */,
 				B20000000000000000000006 /* github-clean.css in Resources */,
 				B20000000000000000000007 /* dark-slate.css in Resources */,
+				E20000000000000000000006 /* preview-shell.html in Resources */,
+				E20000000000000000000007 /* marked.min.js in Resources */,
+				E20000000000000000000008 /* highlight.min.js in Resources */,
+				E20000000000000000000009 /* tex-svg.js in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -327,6 +356,10 @@
 				C20000000000000000000003 /* HighlightingTextView.swift in Sources */,
 				C20000000000000000000004 /* MarkdownEditorView.swift in Sources */,
 				D20000000000000000000001 /* InlineImageController.swift in Sources */,
+				E20000000000000000000002 /* LocalImageSchemeHandler.swift in Sources */,
+				E20000000000000000000003 /* PreviewBridge.swift in Sources */,
+				E20000000000000000000004 /* PreviewController.swift in Sources */,
+				E20000000000000000000005 /* MarkdownPreviewView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -338,6 +371,7 @@
 				A1B2C3D4E5F60718293A4B5C /* AppSettingsAndThemeTests.swift in Sources */,
 				C20000000000000000000005 /* EditorBehaviorTests.swift in Sources */,
 				D20000000000000000000002 /* InlineImageControllerTests.swift in Sources */,
+				E20000000000000000000001 /* PreviewBridgeAndSchemeTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
