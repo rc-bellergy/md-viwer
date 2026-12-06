@@ -13,6 +13,7 @@
 		EA7349E99FD707E86D7B1868 /* MarkdownDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E193C894EC56AFA02351A41 /* MarkdownDocument.swift */; };
 		2B8195F9541D622DABD446CF /* MarkdownDocumentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE934C59853F64672DEF8C34 /* MarkdownDocumentTests.swift */; };
 		A1B2C3D4E5F60718293A4B5C /* AppSettingsAndThemeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6E5D4C3B2A10987654321FE /* AppSettingsAndThemeTests.swift */; };
+		C20000000000000000000005 /* EditorBehaviorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000005 /* EditorBehaviorTests.swift */; };
 		B20000000000000000000001 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000001 /* AppSettings.swift */; };
 		B20000000000000000000002 /* ThemeManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000002 /* ThemeManager.swift */; };
 		B20000000000000000000003 /* LaTeXSettingsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000003 /* LaTeXSettingsSheet.swift */; };
@@ -20,6 +21,10 @@
 		B20000000000000000000005 /* one-teal.css in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000005 /* one-teal.css */; };
 		B20000000000000000000006 /* github-clean.css in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000006 /* github-clean.css */; };
 		B20000000000000000000007 /* dark-slate.css in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000007 /* dark-slate.css */; };
+		C20000000000000000000001 /* MarkdownSyntaxHighlighter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000001 /* MarkdownSyntaxHighlighter.swift */; };
+		C20000000000000000000002 /* KeyBindingManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000002 /* KeyBindingManager.swift */; };
+		C20000000000000000000003 /* HighlightingTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000003 /* HighlightingTextView.swift */; };
+		C20000000000000000000004 /* MarkdownEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000004 /* MarkdownEditorView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -41,6 +46,7 @@
 		8E193C894EC56AFA02351A41 /* MarkdownDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownDocument.swift; sourceTree = "<group>"; };
 		EE934C59853F64672DEF8C34 /* MarkdownDocumentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownDocumentTests.swift; sourceTree = "<group>"; };
 		F6E5D4C3B2A10987654321FE /* AppSettingsAndThemeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettingsAndThemeTests.swift; sourceTree = "<group>"; };
+		C10000000000000000000005 /* EditorBehaviorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorBehaviorTests.swift; sourceTree = "<group>"; };
 		06AD3FC1C831D602F431E3FF /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		2C16A9567BF1BA03379542C1 /* OneMarkdownClone.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = OneMarkdownClone.entitlements; sourceTree = "<group>"; };
 		B10000000000000000000001 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
@@ -50,6 +56,10 @@
 		B10000000000000000000005 /* one-teal.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = "one-teal.css"; sourceTree = "<group>"; };
 		B10000000000000000000006 /* github-clean.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = "github-clean.css"; sourceTree = "<group>"; };
 		B10000000000000000000007 /* dark-slate.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = "dark-slate.css"; sourceTree = "<group>"; };
+		C10000000000000000000001 /* MarkdownSyntaxHighlighter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownSyntaxHighlighter.swift; sourceTree = "<group>"; };
+		C10000000000000000000002 /* KeyBindingManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyBindingManager.swift; sourceTree = "<group>"; };
+		C10000000000000000000003 /* HighlightingTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HighlightingTextView.swift; sourceTree = "<group>"; };
+		C10000000000000000000004 /* MarkdownEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownEditorView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -109,6 +119,7 @@
 			children = (
 				EE934C59853F64672DEF8C34 /* MarkdownDocumentTests.swift */,
 				F6E5D4C3B2A10987654321FE /* AppSettingsAndThemeTests.swift */,
+				C10000000000000000000005 /* EditorBehaviorTests.swift */,
 			);
 			path = OneMarkdownCloneTests;
 			sourceTree = "<group>";
@@ -134,7 +145,10 @@
 		80333D1AF343EE298D9C4AA9 /* Editor */ = {
 			isa = PBXGroup;
 			children = (
-
+				C10000000000000000000001 /* MarkdownSyntaxHighlighter.swift */,
+				C10000000000000000000002 /* KeyBindingManager.swift */,
+				C10000000000000000000003 /* HighlightingTextView.swift */,
+				C10000000000000000000004 /* MarkdownEditorView.swift */,
 			);
 			path = Editor;
 			sourceTree = "<group>";
@@ -302,6 +316,10 @@
 				B20000000000000000000002 /* ThemeManager.swift in Sources */,
 				B20000000000000000000003 /* LaTeXSettingsSheet.swift in Sources */,
 				B20000000000000000000004 /* PreferencesView.swift in Sources */,
+				C20000000000000000000001 /* MarkdownSyntaxHighlighter.swift in Sources */,
+				C20000000000000000000002 /* KeyBindingManager.swift in Sources */,
+				C20000000000000000000003 /* HighlightingTextView.swift in Sources */,
+				C20000000000000000000004 /* MarkdownEditorView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -311,6 +329,7 @@
 			files = (
 				2B8195F9541D622DABD446CF /* MarkdownDocumentTests.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5C /* AppSettingsAndThemeTests.swift in Sources */,
+				C20000000000000000000005 /* EditorBehaviorTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
