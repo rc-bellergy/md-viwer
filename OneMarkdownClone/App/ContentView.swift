@@ -1,23 +1,182 @@
 import SwiftUI
 
+enum ViewMode: String, CaseIterable, Identifiable {
+    case split
+    case editorOnly
+    case previewOnly
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .split:
+            return "Split View"
+        case .editorOnly:
+            return "Editor Only"
+        case .previewOnly:
+            return "Preview Only"
+        }
+    }
+}
+
+struct DocumentStats: Equatable {
+    let words: Int
+    let characters: Int
+    let lines: Int
+
+    static func compute(from text: String) -> DocumentStats {
+        let words = text.split { $0.isWhitespace || $0.isNewline }.count
+        let characters = text.count
+        let lines = text.isEmpty ? 1 : text.split(separator: "\n", omittingEmptySubsequences: false).count
+        return DocumentStats(words: words, characters: characters, lines: lines)
+    }
+}
+
 struct ContentView: View {
     @Binding var document: MarkdownDocument
     let fileURL: URL?
 
+    @ObservedObject private var settings = AppSettings.shared
+    @ObservedObject private var themeManager = ThemeManager.shared
+    @StateObject private var previewController = PreviewController()
+
+    @State private var viewMode: ViewMode = .split
+    @State private var showingInfoPopover = false
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        HSplitView {
+            if viewMode != .previewOnly {
+                MarkdownEditorView(
+                    text: $document.text,
+                    documentURL: fileURL,
+                    settings: settings
+                ) { line, progress in
+                    previewController.syncScroll(line: line, progress: progress)
+                }
+                .frame(minWidth: 260, maxWidth: .infinity, maxHeight: .infinity)
+            }
+
+            MarkdownPreviewView(
+                markdown: document.text,
+                documentURL: fileURL,
+                isPaused: viewMode == .editorOnly,
+                settings: settings,
+                controller: previewController
+            )
+            .frame(
+                minWidth: viewMode == .editorOnly ? 0 : 260,
+                idealWidth: viewMode == .editorOnly ? 0 : nil,
+                maxWidth: viewMode == .editorOnly ? 0 : .infinity,
+                maxHeight: .infinity
+            )
+            .opacity(viewMode == .editorOnly ? 0 : 1)
+            .allowsHitTesting(viewMode != .editorOnly)
+            .accessibilityHidden(viewMode == .editorOnly)
+        }
+        .frame(minWidth: 640, minHeight: 420)
+        .background(WindowTabbingAccessor(preference: settings.windowTabbingPreference))
+        .focusedValue(\.exportPDFAction, triggerPDFExport)
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Menu {
+                    Picker("View Mode", selection: $viewMode) {
+                        ForEach(ViewMode.allCases) { mode in
+                            Text(mode.title).tag(mode)
+                        }
+                    }
+                } label: {
+                    Label("View Mode", systemImage: "eye")
+                }
+                .help("Switch between Split View, Editor Only, and Preview Only")
+
+                Menu {
+                    Picker("Preview Theme", selection: $settings.selectedThemeID) {
+                        ForEach(themeManager.availableThemes) { theme in
+                            Text(theme.displayName).tag(theme.id)
+                        }
+                    }
+                    Divider()
+                    Toggle("Table of Contents", isOn: $settings.enableTOC)
+                    Toggle("Enable LaTeX", isOn: $settings.enableLaTeX)
+                } label: {
+                    Label("Render Settings", systemImage: "textformat")
+                }
+                .help("Configure Preview Theme, Table of Contents, and LaTeX")
+
+                Button {
+                    showingInfoPopover.toggle()
+                } label: {
+                    Label("Document Info", systemImage: "info.circle")
+                }
+                .help("Show word, character, and line counts")
+                .popover(isPresented: $showingInfoPopover, arrowEdge: .bottom) {
+                    DocumentInfoPopoverView(text: document.text, fileURL: fileURL)
+                }
+
+                Menu {
+                    Button("Export as PDF…") {
+                        triggerPDFExport()
+                    }
+                } label: {
+                    Label("Export", systemImage: "square.and.arrow.up")
+                }
+                .help("Export rendered Markdown")
+            }
+        }
+    }
+
+    private func triggerPDFExport() {
+        if viewMode == .editorOnly {
+            previewController.scheduleRender(markdown: document.text, settings: settings)
+        }
+        let suggestedName = fileURL?.deletingPathExtension().lastPathComponent ?? "Untitled"
+        Task { @MainActor in
+            await PDFExporter.exportToPDF(controller: previewController, suggestedName: suggestedName)
+        }
+    }
+}
+
+private struct DocumentInfoPopoverView: View {
+    let text: String
+    let fileURL: URL?
+
+    var body: some View {
+        let stats = DocumentStats.compute(from: text)
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Document Info")
+                .font(.headline)
+
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
+                GridRow {
+                    Text("Words")
+                        .foregroundStyle(.secondary)
+                    Text("\(stats.words)")
+                        .monospacedDigit()
+                }
+                GridRow {
+                    Text("Characters")
+                        .foregroundStyle(.secondary)
+                    Text("\(stats.characters)")
+                        .monospacedDigit()
+                }
+                GridRow {
+                    Text("Lines")
+                        .foregroundStyle(.secondary)
+                    Text("\(stats.lines)")
+                        .monospacedDigit()
+                }
+            }
+
             if let fileURL {
+                Divider()
                 Text(fileURL.path)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                Divider()
+                    .lineLimit(2)
+                    .truncationMode(.middle)
             }
-            TextEditor(text: $document.text)
-                .font(.system(.body, design: .monospaced))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(minWidth: 640, minHeight: 420)
+        .padding(14)
+        .frame(minWidth: 200, maxWidth: 300)
     }
 }
