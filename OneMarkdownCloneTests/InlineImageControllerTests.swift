@@ -1,5 +1,6 @@
 import XCTest
 import AppKit
+import SwiftUI
 @testable import OneMarkdownClone
 
 final class InlineImageControllerTests: XCTestCase {
@@ -158,5 +159,122 @@ final class InlineImageControllerTests: XCTestCase {
 
         XCTAssertEqual(textView.string, md)
         XCTAssertFalse(textView.string.contains("\u{FFFC}"))
+    }
+
+    func testCoordinatorRefreshesLayoutWhenEditingAboveImageAndTogglingMode() throws {
+        let docDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: docDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: docDir) }
+        try createTinyPNG(at: docDir.appendingPathComponent("pic.png"))
+
+        let suiteName = "InlineImageCoordinatorTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = AppSettings(userDefaults: defaults)
+        settings.editorImageMode = .showInEditor
+
+        var text = "Top\n![alt](pic.png)\nBottom"
+        let docURL = docDir.appendingPathComponent("note.md")
+        let editorView = MarkdownEditorView(
+            text: Binding(get: { text }, set: { text = $0 }),
+            documentURL: docURL,
+            settings: settings
+        )
+        let coordinator = editorView.makeCoordinator()
+        let scrollView = editorView.makeConfiguredScrollView(coordinator: coordinator)
+        scrollView.frame = NSRect(x: 0, y: 0, width: 500, height: 400)
+        scrollView.layoutSubtreeIfNeeded()
+
+        guard let textView = scrollView.documentView as? HighlightingTextView,
+              let layoutManager = textView.layoutManager,
+              let textContainer = textView.textContainer else {
+            return XCTFail("Expected configured HighlightingTextView with layoutManager and textContainer")
+        }
+
+        XCTAssertTrue(layoutManager.delegate === coordinator.inlineImageController)
+        XCTAssertTrue(textView.inlineImageController === coordinator.inlineImageController)
+
+        let baselineText = textView.string as NSString
+        let topLineRange = baselineText.lineRange(for: NSRange(location: 0, length: 0))
+        let topGlyph = layoutManager.glyphRange(forCharacterRange: topLineRange, actualCharacterRange: nil).location
+        let baselineNormalHeight = layoutManager.lineFragmentRect(forGlyphAt: topGlyph, effectiveRange: nil).height
+
+        let initialImageLineRange = baselineText.lineRange(for: baselineText.range(of: "![alt](pic.png)"))
+        let initialImageGlyph = layoutManager.glyphRange(forCharacterRange: initialImageLineRange, actualCharacterRange: nil).location
+        let initialExtra = coordinator.inlineImageController.extraHeight(
+            forLineRange: initialImageLineRange,
+            containerWidth: textContainer.size.width
+        )
+        XCTAssertGreaterThan(initialExtra, 0)
+        XCTAssertEqual(
+            layoutManager.lineFragmentRect(forGlyphAt: initialImageGlyph, effectiveRange: nil).height - baselineNormalHeight,
+            initialExtra,
+            accuracy: 0.5
+        )
+
+        // Insert a new line above the existing image line; location shifts while rawPath and length stay unchanged
+        textView.insertText("Inserted line\n", replacementRange: NSRange(location: 0, length: 0))
+        layoutManager.ensureLayout(for: textContainer)
+
+        let shiftedNSString = textView.string as NSString
+        let shiftedImageLineRange = shiftedNSString.lineRange(for: shiftedNSString.range(of: "![alt](pic.png)"))
+        XCTAssertNotEqual(shiftedImageLineRange.location, initialImageLineRange.location)
+        XCTAssertEqual(shiftedImageLineRange.length, initialImageLineRange.length)
+
+        let shiftedImageGlyph = layoutManager.glyphRange(forCharacterRange: shiftedImageLineRange, actualCharacterRange: nil).location
+        let shiftedImageRect = layoutManager.lineFragmentRect(forGlyphAt: shiftedImageGlyph, effectiveRange: nil)
+        let shiftedExtra = coordinator.inlineImageController.extraHeight(
+            forLineRange: shiftedImageLineRange,
+            containerWidth: textContainer.size.width
+        )
+        XCTAssertEqual(shiftedExtra, initialExtra, accuracy: 0.5)
+        XCTAssertEqual(shiftedImageRect.height - baselineNormalHeight, shiftedExtra, accuracy: 0.5)
+
+        // Old line location should no longer reserve extra height
+        let secondLineRange = shiftedNSString.lineRange(for: shiftedNSString.range(of: "Top"))
+        let secondLineGlyph = layoutManager.glyphRange(forCharacterRange: secondLineRange, actualCharacterRange: nil).location
+        XCTAssertEqual(
+            layoutManager.lineFragmentRect(forGlyphAt: secondLineGlyph, effectiveRange: nil).height,
+            baselineNormalHeight,
+            accuracy: 0.5
+        )
+
+        // Toggling editorImageMode to .hideImages via updateConfiguredScrollView collapses extra height
+        settings.editorImageMode = .hideImages
+        editorView.updateConfiguredScrollView(scrollView, coordinator: coordinator)
+        layoutManager.ensureLayout(for: textContainer)
+
+        XCTAssertEqual(
+            coordinator.inlineImageController.extraHeight(
+                forLineRange: shiftedImageLineRange,
+                containerWidth: textContainer.size.width
+            ),
+            0
+        )
+        XCTAssertEqual(
+            layoutManager.lineFragmentRect(forGlyphAt: shiftedImageGlyph, effectiveRange: nil).height,
+            baselineNormalHeight,
+            accuracy: 0.5
+        )
+
+        // Toggling back to .showInEditor restores extra height
+        settings.editorImageMode = .showInEditor
+        editorView.updateConfiguredScrollView(scrollView, coordinator: coordinator)
+        layoutManager.ensureLayout(for: textContainer)
+
+        XCTAssertEqual(
+            coordinator.inlineImageController.extraHeight(
+                forLineRange: shiftedImageLineRange,
+                containerWidth: textContainer.size.width
+            ),
+            shiftedExtra,
+            accuracy: 0.5
+        )
+        XCTAssertEqual(
+            layoutManager.lineFragmentRect(forGlyphAt: shiftedImageGlyph, effectiveRange: nil).height - baselineNormalHeight,
+            shiftedExtra,
+            accuracy: 0.5
+        )
     }
 }
