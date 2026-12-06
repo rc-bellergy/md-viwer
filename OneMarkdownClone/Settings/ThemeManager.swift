@@ -110,7 +110,7 @@ final class ThemeManager: ObservableObject {
     }
 
     func theme(withID id: String, customDirectory: URL? = nil) -> PreviewThemeDescriptor {
-        let themes = allThemes(customDirectory: customDirectory)
+        let themes = customDirectory != nil ? allThemes(customDirectory: customDirectory) : availableThemes
         if let matched = themes.first(where: { $0.id == id }) {
             return matched
         }

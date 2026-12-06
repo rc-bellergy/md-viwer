@@ -105,6 +105,26 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate 
         webView.evaluateJavaScript(script, completionHandler: nil)
     }
 
+    func deferScrollSync(line: Int, progress: Double) {
+        pendingScrollTarget = (line, progress)
+        if isShellLoaded,
+           debounceTask == nil,
+           activeRenderTask == nil,
+           pendingRenderPayload == nil {
+            Task { @MainActor [weak self] in
+                await Task.yield()
+                guard let self,
+                      self.debounceTask == nil,
+                      self.activeRenderTask == nil,
+                      self.pendingRenderPayload == nil,
+                      let target = self.pendingScrollTarget else {
+                    return
+                }
+                self.syncScroll(line: target.line, progress: target.progress)
+            }
+        }
+    }
+
     func flushRender() async {
         debounceTask?.cancel()
         debounceTask = nil
@@ -243,11 +263,20 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate 
             } catch {
                 // Keep controller resilient if WebView is torn down mid-render
             }
-            self.activeRenderTask = nil
+            if !Task.isCancelled, self.webView === webView {
+                self.activeRenderTask = nil
+            }
         }
 
         activeRenderTask = task
         await task.value
+
+        if !Task.isCancelled,
+           self.webView === webView,
+           self.pendingRenderPayload == nil,
+           let pendingScroll = self.pendingScrollTarget {
+            syncScroll(line: pendingScroll.line, progress: pendingScroll.progress)
+        }
     }
 
     private func resolvePreviewShellURL() -> URL? {

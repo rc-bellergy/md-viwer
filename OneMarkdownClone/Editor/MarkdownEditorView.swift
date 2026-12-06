@@ -4,6 +4,7 @@ import SwiftUI
 struct MarkdownEditorView: NSViewRepresentable {
     @Binding var text: String
     let documentURL: URL?
+    var isCollapsed: Bool = false
     @ObservedObject var settings: AppSettings
     var onVisibleLineChange: ((Int, Double) -> Void)?
 
@@ -82,6 +83,7 @@ struct MarkdownEditorView: NSViewRepresentable {
         coordinator: Coordinator,
         forceHighlight: Bool
     ) {
+        textView.isCollapsed = isCollapsed
         textView.onVisibleLineChange = onVisibleLineChange
         textView.highlightCurrentLine = settings.highlightCurrentLine
         textView.keyBindingPreset = settings.keyBindingPreset

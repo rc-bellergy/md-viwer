@@ -233,10 +233,96 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
         XCTAssertTrue(html.contains("data-source-line=\"1\""))
         XCTAssertTrue(html.contains("Heading One"))
         XCTAssertTrue(html.contains("mjx-container"))
-        XCTAssertTrue(html.contains("omd-local://doc/chart.png"))
+        XCTAssertTrue(html.contains("omd-local://doc?path=chart.png"))
         XCTAssertTrue(html.contains("hljs"))
         XCTAssertTrue(tocHTML.contains("Heading One"))
         XCTAssertTrue(themeCSS.contains("--bg"))
+    }
+
+    func testLocalImageSchemeHandlerResolvesQueryPathAndAuthorizedFoldersFallback() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let docDir = root.appendingPathComponent("notes")
+        let sharedDir = root.appendingPathComponent("shared")
+        let outsideDir = root.appendingPathComponent("outside")
+        try FileManager.default.createDirectory(at: docDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: sharedDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: outsideDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let logoFile = sharedDir.appendingPathComponent("logo.png")
+        let secretFile = outsideDir.appendingPathComponent("secret.png")
+        try Data([0x89, 0x50, 0x4E, 0x47]).write(to: logoFile)
+        try Data([0x89, 0x50, 0x4E, 0x47]).write(to: secretFile)
+
+        let handler = LocalImageSchemeHandler(
+            documentDirectoryProvider: { docDir },
+            authorizedFoldersProvider: { [sharedDir] }
+        )
+
+        // Encoded query path avoids WKWebView dot-collapsing ../shared/logo.png
+        let siblingQueryURL = URL(string: "omd-local://doc?path=..%2Fshared%2Flogo.png")!
+        XCTAssertEqual(handler.resolveURL(for: siblingQueryURL)?.standardizedFileURL, logoFile.standardizedFileURL)
+
+        let rawSiblingQueryURL = URL(string: "omd-local://doc?path=../shared/logo.png")!
+        XCTAssertEqual(handler.resolveURL(for: rawSiblingQueryURL)?.standardizedFileURL, logoFile.standardizedFileURL)
+
+        // Direct fallback into authorizedFolders even when documentDirectory is non-nil
+        let directFallbackURL = URL(string: "omd-local://doc?path=logo.png")!
+        XCTAssertEqual(handler.resolveURL(for: directFallbackURL)?.standardizedFileURL, logoFile.standardizedFileURL)
+
+        // Unauthorized sibling traversal remains blocked
+        let outsideQueryURL = URL(string: "omd-local://doc?path=../outside/secret.png")!
+        XCTAssertNil(handler.resolveURL(for: outsideQueryURL))
+
+        // Absolute query path respects authorized roots
+        var absAllowedComponents = URLComponents(string: "omd-local://abs")!
+        absAllowedComponents.queryItems = [URLQueryItem(name: "path", value: logoFile.path)]
+        XCTAssertEqual(handler.resolveURL(for: absAllowedComponents.url!)?.standardizedFileURL, logoFile.standardizedFileURL)
+
+        var absBlockedComponents = URLComponents(string: "omd-local://abs")!
+        absBlockedComponents.queryItems = [URLQueryItem(name: "path", value: secretFile.path)]
+        XCTAssertNil(handler.resolveURL(for: absBlockedComponents.url!))
+    }
+
+    @MainActor
+    func testPreviewRewriteImageURLPreservesDotSegmentsInWebView() async throws {
+        let suiteName = "PreviewRewriteURLTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = AppSettings(userDefaults: defaults)
+        let controller = PreviewController()
+        let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 700, height: 400))
+        controller.attach(webView: webView)
+        controller.loadShellIfNeeded()
+
+        let loadedExpectation = XCTestExpectation(description: "Preview shell loads for rewrite test")
+        let pollTask = Task {
+            for _ in 0..<100 {
+                if controller.isShellLoaded {
+                    loadedExpectation.fulfill()
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+        }
+        await fulfillment(of: [loadedExpectation], timeout: 6.0)
+        pollTask.cancel()
+
+        controller.scheduleRender(
+            markdown: "![sibling](../shared/logo.png)\n\n![abs](/tmp/pic.png)",
+            settings: settings
+        )
+        await controller.flushRender()
+
+        let srcs = try await webView.evaluateJavaScript(
+            "Array.from(document.querySelectorAll('#content img')).map(el => el.getAttribute('src'))"
+        ) as? [String] ?? []
+
+        XCTAssertEqual(srcs, [
+            "omd-local://doc?path=..%2Fshared%2Flogo.png",
+            "omd-local://abs?path=%2Ftmp%2Fpic.png"
+        ])
     }
 
     @MainActor
@@ -416,5 +502,96 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
         await controller.flushRender()
         let html2 = try await webView2.evaluateJavaScript("document.getElementById('content').innerHTML") as? String ?? ""
         XCTAssertTrue(html2.contains("Second View"))
+    }
+
+    @MainActor
+    func testDeferScrollSyncAppliesAfterRevealRenderSettles() async throws {
+        let suiteName = "PreviewDeferScrollTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = AppSettings(userDefaults: defaults)
+        let controller = PreviewController()
+        let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 700, height: 300))
+        controller.attach(webView: webView)
+        controller.loadShellIfNeeded()
+
+        let loadedExpectation = XCTestExpectation(description: "Shell loads for deferScrollSync")
+        let pollTask = Task {
+            for _ in 0..<100 {
+                if controller.isShellLoaded {
+                    loadedExpectation.fulfill()
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+        }
+        await fulfillment(of: [loadedExpectation], timeout: 6.0)
+        pollTask.cancel()
+
+        let filler = (1...50).map { "Line \($0) paragraph content for scroll test." }.joined(separator: "\n\n")
+        controller.scheduleRender(markdown: filler, settings: settings)
+        controller.deferScrollSync(line: 60, progress: 0.25)
+
+        // Wait past debounce + render completion
+        try? await Task.sleep(nanoseconds: 350_000_000)
+        await controller.flushRender()
+
+        let scrollY = try await webView.evaluateJavaScript("window.scrollY") as? Double ?? 0
+        XCTAssertGreaterThan(scrollY, 0)
+    }
+
+    @MainActor
+    func testReattachingDuringActiveRenderDoesNotClearNewWebViewRender() async throws {
+        let suiteName = "PreviewCancelGuardTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = AppSettings(userDefaults: defaults)
+        let controller = PreviewController()
+
+        let webView1 = WKWebView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+        controller.attach(webView: webView1)
+        controller.loadShellIfNeeded()
+
+        let firstLoaded = XCTestExpectation(description: "WebView1 loads")
+        let poll1 = Task {
+            for _ in 0..<100 {
+                if controller.isShellLoaded {
+                    firstLoaded.fulfill()
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+        }
+        await fulfillment(of: [firstLoaded], timeout: 6.0)
+        poll1.cancel()
+
+        // Start a render on webView1 without awaiting completion, then immediately reattach webView2
+        let largeMarkdown = (1...80).map { "# Heading \($0)\n\n$x^{\($0)} + y^{\($0)}$" }.joined(separator: "\n\n")
+        controller.scheduleRender(markdown: largeMarkdown, settings: settings)
+        try? await Task.sleep(nanoseconds: 120_000_000)
+
+        let webView2 = WKWebView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+        controller.attach(webView: webView2)
+        controller.loadShellIfNeeded()
+
+        let secondLoaded = XCTestExpectation(description: "WebView2 loads")
+        let poll2 = Task {
+            for _ in 0..<100 {
+                if controller.isShellLoaded {
+                    secondLoaded.fulfill()
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+        }
+        await fulfillment(of: [secondLoaded], timeout: 6.0)
+        poll2.cancel()
+
+        controller.scheduleRender(markdown: "# Fresh View", settings: settings)
+        await controller.flushRender()
+        let html2 = try await webView2.evaluateJavaScript("document.getElementById('content').innerHTML") as? String ?? ""
+        XCTAssertTrue(html2.contains("Fresh View"))
     }
 }

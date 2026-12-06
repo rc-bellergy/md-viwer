@@ -112,4 +112,65 @@ final class PDFExporterAndWorkspaceTests: XCTestCase {
         let data = try Data(contentsOf: outputURL)
         XCTAssertTrue(data.starts(with: Data("%PDF-".utf8)))
     }
+
+    @MainActor
+    func testZeroWidthWebViewPDFExportProducesValidPDFAndRestoresFrame() async throws {
+        let suiteName = "ZeroWidthPDFExportTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = AppSettings(userDefaults: defaults)
+        let controller = PreviewController()
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false
+        )
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        window.contentView = container
+        let originalFrame = NSRect(x: 0, y: 0, width: 0, height: 600)
+        let webView = WKWebView(frame: originalFrame)
+        container.addSubview(webView)
+        controller.attach(webView: webView)
+        controller.loadShellIfNeeded()
+
+        let loadedExpectation = XCTestExpectation(description: "Zero-width preview shell loads for PDF export")
+        let pollTask = Task {
+            for _ in 0..<100 {
+                if controller.isShellLoaded {
+                    loadedExpectation.fulfill()
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+        }
+        await fulfillment(of: [loadedExpectation], timeout: 6.0)
+        pollTask.cancel()
+
+        controller.applyThemeAndLayout(settings: settings)
+        controller.scheduleRender(markdown: "# Editor Only Export\n\nValid A4 content.", settings: settings)
+        await controller.flushRender()
+
+        let outputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("OneMarkdownCloneZeroWidth-\(UUID().uuidString).pdf")
+        defer { try? FileManager.default.removeItem(at: outputURL) }
+
+        let didExport = await PDFExporter.exportWebView(webView, savingTo: outputURL, showsProgressPanel: false)
+        XCTAssertTrue(didExport)
+        XCTAssertEqual(webView.frame, originalFrame)
+
+        let data = try Data(contentsOf: outputURL)
+        XCTAssertGreaterThan(data.count, 100)
+        XCTAssertTrue(data.starts(with: Data("%PDF-".utf8)))
+    }
+
+    @MainActor
+    func testMakeExportFailureAlertConfiguresWarningStyle() {
+        let targetURL = FileManager.default.temporaryDirectory.appendingPathComponent("broken-report.pdf")
+        let alert = PDFExporter.makeExportFailureAlert(targetURL: targetURL)
+        XCTAssertEqual(alert.alertStyle, .warning)
+        XCTAssertEqual(alert.messageText, "PDF Export Failed")
+        XCTAssertTrue(alert.informativeText.contains("broken-report.pdf"))
+    }
 }

@@ -1,5 +1,6 @@
 import XCTest
 import AppKit
+import SwiftUI
 @testable import OneMarkdownClone
 
 final class EditorBehaviorTests: XCTestCase {
@@ -213,5 +214,64 @@ final class EditorBehaviorTests: XCTestCase {
         let (line, progress) = tv.topVisibleSourceLineAndProgress()
         XCTAssertEqual(line, 1)
         XCTAssertEqual(progress, 0.0, accuracy: 0.001)
+    }
+
+    @MainActor
+    func testCollapsedEditorIgnoresScrollNotificationsAndPreservesUndoAndSelection() {
+        let suiteName = "CollapsedEditorTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = AppSettings(userDefaults: defaults)
+        var text = "Line 1\nLine 2\nLine 3"
+        let binding = SwiftUI.Binding(get: { text }, set: { text = $0 })
+
+        var scrollCallbacks = 0
+        let expandedView = MarkdownEditorView(
+            text: binding,
+            documentURL: nil,
+            isCollapsed: false,
+            settings: settings
+        ) { _, _ in
+            scrollCallbacks += 1
+        }
+        let coordinator = expandedView.makeCoordinator()
+        let scrollView = expandedView.makeConfiguredScrollView(coordinator: coordinator)
+        scrollView.frame = NSRect(x: 0, y: 0, width: 500, height: 400)
+        scrollView.layoutSubtreeIfNeeded()
+
+        let textView = scrollView.documentView as! HighlightingTextView
+        textView.insertText(" extra", replacementRange: NSRange(location: textView.string.count, length: 0))
+        textView.didProcessTextChangeForTest()
+        textView.setSelectedRange(NSRange(location: 4, length: 2))
+
+        textView.notifyVisibleLineChanged()
+        XCTAssertEqual(scrollCallbacks, 1)
+
+        // Collapse editor (simulating .previewOnly)
+        let collapsedView = MarkdownEditorView(
+            text: binding,
+            documentURL: nil,
+            isCollapsed: true,
+            settings: settings
+        ) { _, _ in
+            scrollCallbacks += 1
+        }
+        collapsedView.updateConfiguredScrollView(scrollView, coordinator: coordinator)
+        scrollView.frame = NSRect(x: 0, y: 0, width: 0, height: 400)
+        scrollView.layoutSubtreeIfNeeded()
+
+        textView.notifyVisibleLineChanged()
+        XCTAssertEqual(scrollCallbacks, 1)
+
+        // Restore from collapsed state
+        expandedView.updateConfiguredScrollView(scrollView, coordinator: coordinator)
+        scrollView.frame = NSRect(x: 0, y: 0, width: 500, height: 400)
+        scrollView.layoutSubtreeIfNeeded()
+
+        XCTAssertEqual(textView.selectedRange(), NSRange(location: 4, length: 2))
+        XCTAssertTrue(textView.undoManager?.canUndo == true)
+        textView.notifyVisibleLineChanged()
+        XCTAssertEqual(scrollCallbacks, 2)
     }
 }

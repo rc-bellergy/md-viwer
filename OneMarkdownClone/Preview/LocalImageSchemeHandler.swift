@@ -169,27 +169,56 @@ final class LocalImageSchemeHandler: NSObject, WKURLSchemeHandler {
             return []
         }
 
+        let queryPath = URLComponents(url: requestURL, resolvingAgainstBaseURL: false)?
+            .queryItems?
+            .first(where: { $0.name == "path" })?
+            .value
+
         switch host {
         case "doc":
-            var relativePath = requestURL.path
-            while relativePath.hasPrefix("/") {
-                relativePath.removeFirst()
-            }
-            guard !relativePath.isEmpty else { return [] }
+            let rawInput = queryPath ?? requestURL.path
+            let pathVariants = decodedPathVariants(for: rawInput, includePercentDecoded: queryPath != nil)
+            var candidates: [URL] = []
 
-            if let documentDirectory {
-                return [documentDirectory.appendingPathComponent(relativePath)]
+            for variant in pathVariants {
+                var relativePath = variant
+                while relativePath.hasPrefix("/") {
+                    relativePath.removeFirst()
+                }
+                guard !relativePath.isEmpty else { continue }
+
+                if let documentDirectory {
+                    candidates.append(documentDirectory.appendingPathComponent(relativePath))
+                }
+                for folder in authorizedFolders {
+                    candidates.append(folder.appendingPathComponent(relativePath))
+                }
             }
-            return authorizedFolders.map { $0.appendingPathComponent(relativePath) }
+            return candidates
 
         case "abs":
-            let rawPath = requestURL.path
-            guard rawPath.hasPrefix("/"), rawPath.count > 1 else { return [] }
-            return [URL(fileURLWithPath: rawPath)]
+            let rawInput = queryPath ?? requestURL.path
+            let pathVariants = decodedPathVariants(for: rawInput, includePercentDecoded: queryPath != nil)
+            var candidates: [URL] = []
+
+            for variant in pathVariants {
+                guard variant.hasPrefix("/"), variant.count > 1 else { continue }
+                candidates.append(URL(fileURLWithPath: variant))
+            }
+            return candidates
 
         default:
             return []
         }
+    }
+
+    private func decodedPathVariants(for rawPath: String, includePercentDecoded: Bool) -> [String] {
+        guard includePercentDecoded,
+              let decoded = rawPath.removingPercentEncoding,
+              decoded != rawPath else {
+            return [rawPath]
+        }
+        return [rawPath, decoded]
     }
 
     private func canonicalRoots(

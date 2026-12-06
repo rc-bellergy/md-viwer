@@ -42,19 +42,30 @@ struct ContentView: View {
 
     @State private var viewMode: ViewMode = .split
     @State private var showingInfoPopover = false
+    @State private var lastVisibleEditorLine: (Int, Double) = (1, 0.0)
 
     var body: some View {
         HSplitView {
-            if viewMode != .previewOnly {
-                MarkdownEditorView(
-                    text: $document.text,
-                    documentURL: fileURL,
-                    settings: settings
-                ) { line, progress in
+            MarkdownEditorView(
+                text: $document.text,
+                documentURL: fileURL,
+                isCollapsed: viewMode == .previewOnly,
+                settings: settings
+            ) { line, progress in
+                lastVisibleEditorLine = (line, progress)
+                if viewMode != .editorOnly {
                     previewController.syncScroll(line: line, progress: progress)
                 }
-                .frame(minWidth: 260, maxWidth: .infinity, maxHeight: .infinity)
             }
+            .frame(
+                minWidth: viewMode == .previewOnly ? 0 : 260,
+                idealWidth: viewMode == .previewOnly ? 0 : nil,
+                maxWidth: viewMode == .previewOnly ? 0 : .infinity,
+                maxHeight: .infinity
+            )
+            .opacity(viewMode == .previewOnly ? 0 : 1)
+            .allowsHitTesting(viewMode != .previewOnly)
+            .accessibilityHidden(viewMode == .previewOnly)
 
             MarkdownPreviewView(
                 markdown: document.text,
@@ -76,6 +87,14 @@ struct ContentView: View {
         .frame(minWidth: 640, minHeight: 420)
         .background(WindowTabbingAccessor(preference: settings.windowTabbingPreference))
         .focusedValue(\.exportPDFAction, triggerPDFExport)
+        .onChange(of: viewMode) { oldMode, newMode in
+            if oldMode == .editorOnly, newMode != .editorOnly {
+                previewController.deferScrollSync(
+                    line: lastVisibleEditorLine.0,
+                    progress: lastVisibleEditorLine.1
+                )
+            }
+        }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 Menu {
