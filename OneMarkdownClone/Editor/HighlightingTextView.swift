@@ -1,0 +1,296 @@
+import AppKit
+
+final class HighlightingTextView: NSTextView {
+    var highlightCurrentLine: Bool = true {
+        didSet {
+            if oldValue != highlightCurrentLine {
+                needsDisplay = true
+            }
+        }
+    }
+
+    var editorPalette: EditorPalette = .light {
+        didSet {
+            if oldValue != editorPalette {
+                needsDisplay = true
+            }
+        }
+    }
+
+    var keyBindingPreset: KeyBindingPreset = .mweb
+    var autocorrectOrderedList: Bool = true
+    var perCharacterUndo: Bool = true
+    var onVisibleLineChange: ((Int, Double) -> Void)?
+
+    var editorFont: NSFont = .monospacedSystemFont(ofSize: 16, weight: .regular)
+    var editorLineSpacing: CGFloat = 2
+
+    private let syntaxHighlighter = MarkdownSyntaxHighlighter()
+    private let fallbackUndoManager: UndoManager = {
+        let manager = UndoManager()
+        manager.groupsByEvent = false
+        return manager
+    }()
+    private var didOpenFallbackUndoGroup = false
+    private var isApplyingSyntaxHighlighting = false
+    private var suppressScrollNotifications = false
+
+    override var undoManager: UndoManager? {
+        if let manager = super.undoManager {
+            return manager
+        }
+        return allowsUndo ? fallbackUndoManager : nil
+    }
+
+    func applyEditorAppearance(_ polarity: ThemePolarity) {
+        self.appearance = NSAppearance(named: polarity == .dark ? .darkAqua : .aqua)
+        let palette = EditorPalette.palette(for: polarity)
+        self.editorPalette = palette
+        self.backgroundColor = palette.background
+        self.insertionPointColor = palette.accent
+        self.textColor = palette.text
+        updateTypingAttributes()
+        applySyntaxHighlightingIfAllowed()
+        needsDisplay = true
+    }
+
+    func shouldApplyLiveSyntaxHighlighting() -> Bool {
+        !hasMarkedText()
+    }
+
+    func applySyntaxHighlightingIfAllowed() {
+        guard shouldApplyLiveSyntaxHighlighting(),
+              !isApplyingSyntaxHighlighting,
+              let textStorage else {
+            return
+        }
+        isApplyingSyntaxHighlighting = true
+        defer { isApplyingSyntaxHighlighting = false }
+
+        syntaxHighlighter.apply(
+            to: textStorage,
+            font: editorFont,
+            lineSpacing: editorLineSpacing,
+            palette: editorPalette
+        )
+        updateTypingAttributes()
+    }
+
+    func didProcessTextChangeForTest() {
+        guard perCharacterUndo, !hasMarkedText() else { return }
+        breakUndoCoalescing()
+        if didOpenFallbackUndoGroup,
+           !fallbackUndoManager.isUndoing,
+           !fallbackUndoManager.isRedoing,
+           fallbackUndoManager.groupingLevel > 0 {
+            didOpenFallbackUndoGroup = false
+            fallbackUndoManager.endUndoGrouping()
+        }
+    }
+
+    func setSuppressScrollNotifications(_ suppress: Bool) {
+        suppressScrollNotifications = suppress
+    }
+
+    func notifyVisibleLineChanged() {
+        guard !suppressScrollNotifications else { return }
+        let (line, progress) = topVisibleSourceLineAndProgress()
+        onVisibleLineChange?(line, progress)
+    }
+
+    func topVisibleSourceLineAndProgress() -> (Int, Double) {
+        guard let layoutManager, let textContainer else {
+            return (1, 0.0)
+        }
+        let nsString = string as NSString
+        guard nsString.length > 0 else {
+            return (1, 0.0)
+        }
+
+        let visible = visibleRect
+        if visible.minY <= textContainerOrigin.y {
+            return (1, 0.0)
+        }
+
+        layoutManager.ensureLayout(forBoundingRect: visible, in: textContainer)
+        let targetPoint = NSPoint(
+            x: textContainer.lineFragmentPadding,
+            y: max(visible.minY - textContainerOrigin.y, 0)
+        )
+        var fraction: CGFloat = 0
+        let glyphIndex = layoutManager.glyphIndex(
+            for: targetPoint,
+            in: textContainer,
+            fractionOfDistanceThroughGlyph: &fraction
+        )
+        let charIndex = min(layoutManager.characterIndexForGlyph(at: glyphIndex), nsString.length - 1)
+
+        var lineNumber = 1
+        var index = 0
+        while index < charIndex {
+            if nsString.character(at: index) == 0x0A {
+                lineNumber += 1
+            }
+            index += 1
+        }
+
+        let sourceLineRange = nsString.lineRange(for: NSRange(location: charIndex, length: 0))
+        let lineGlyphRange = layoutManager.glyphRange(forCharacterRange: sourceLineRange, actualCharacterRange: nil)
+        let lineRect = layoutManager.boundingRect(forGlyphRange: lineGlyphRange, in: textContainer)
+        let lineTopY = lineRect.minY + textContainerOrigin.y
+        let lineHeight = max(lineRect.height, 1.0)
+        let progress = Double(min(max((visible.minY - lineTopY) / lineHeight, 0.0), 1.0))
+
+        return (lineNumber, progress)
+    }
+
+    // MARK: - AppKit Overrides
+
+    override func shouldChangeText(in affectedCharRange: NSRange, replacementString: String?) -> Bool {
+        let openedHere: Bool
+        if super.undoManager == nil,
+           allowsUndo,
+           !fallbackUndoManager.isUndoing,
+           !fallbackUndoManager.isRedoing,
+           fallbackUndoManager.groupingLevel == 0 {
+            fallbackUndoManager.beginUndoGrouping()
+            didOpenFallbackUndoGroup = true
+            openedHere = true
+        } else {
+            openedHere = false
+        }
+
+        let allowed = super.shouldChangeText(in: affectedCharRange, replacementString: replacementString)
+        if !allowed, openedHere, fallbackUndoManager.groupingLevel > 0 {
+            didOpenFallbackUndoGroup = false
+            fallbackUndoManager.endUndoGrouping()
+        }
+        return allowed
+    }
+
+    override func didChangeText() {
+        super.didChangeText()
+        applySyntaxHighlightingIfAllowed()
+        if perCharacterUndo && !hasMarkedText() {
+            breakUndoCoalescing()
+            if didOpenFallbackUndoGroup,
+               super.undoManager == nil,
+               allowsUndo,
+               !fallbackUndoManager.isUndoing,
+               !fallbackUndoManager.isRedoing,
+               fallbackUndoManager.groupingLevel > 0 {
+                didOpenFallbackUndoGroup = false
+                fallbackUndoManager.endUndoGrouping()
+            }
+        }
+        needsDisplay = true
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if (window == nil || window?.firstResponder === self),
+           !hasMarkedText(),
+           KeyBindingManager.handleKeyEvent(event, preset: keyBindingPreset, in: self) {
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if !hasMarkedText(),
+           KeyBindingManager.handleKeyEvent(event, preset: keyBindingPreset, in: self) {
+            return
+        }
+        super.keyDown(with: event)
+    }
+
+    override func insertNewline(_ sender: Any?) {
+        if autocorrectOrderedList,
+           !hasMarkedText(),
+           KeyBindingManager.handleOrderedListReturn(in: self) {
+            return
+        }
+        super.insertNewline(sender)
+    }
+
+    override func setSelectedRanges(
+        _ ranges: [NSValue],
+        affinity: NSSelectionAffinity,
+        stillSelecting stillSelectingFlag: Bool
+    ) {
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelectingFlag)
+        if highlightCurrentLine {
+            needsDisplay = true
+        }
+    }
+
+    override func drawBackground(in rect: NSRect) {
+        super.drawBackground(in: rect)
+        guard highlightCurrentLine,
+              let lineRect = activeLineHighlightRect() else {
+            return
+        }
+        if lineRect.intersects(rect) {
+            editorPalette.activeLine.setFill()
+            lineRect.fill()
+        }
+    }
+
+    private func updateTypingAttributes() {
+        let paragraphStyle = NSMutableParagraphStyle()
+        paragraphStyle.lineSpacing = editorLineSpacing
+        typingAttributes = [
+            .font: editorFont,
+            .foregroundColor: editorPalette.text,
+            .paragraphStyle: paragraphStyle
+        ]
+    }
+
+    private func activeLineHighlightRect() -> NSRect? {
+        guard let layoutManager, let textContainer else {
+            return nil
+        }
+
+        let nsString = string as NSString
+        let caretLocation = min(selectedRange().location, nsString.length)
+
+        if nsString.length == 0 {
+            layoutManager.ensureLayout(for: textContainer)
+            let extra = layoutManager.extraLineFragmentRect
+            let height = extra.height > 0 ? extra.height : defaultLineHeight()
+            let y = (extra.height > 0 ? extra.minY : 0) + textContainerOrigin.y
+            return NSRect(x: 0, y: y, width: bounds.width, height: height)
+        }
+
+        layoutManager.ensureLayout(for: textContainer)
+
+        let lineRect: NSRect
+        if caretLocation == nsString.length && nsString.character(at: nsString.length - 1) == 0x0A {
+            let extra = layoutManager.extraLineFragmentRect
+            if extra.height > 0 {
+                lineRect = extra
+            } else {
+                let lastGlyphIndex = max(0, layoutManager.numberOfGlyphs - 1)
+                let prevRect = layoutManager.lineFragmentRect(forGlyphAt: lastGlyphIndex, effectiveRange: nil)
+                lineRect = NSRect(x: prevRect.minX, y: prevRect.maxY, width: prevRect.width, height: defaultLineHeight())
+            }
+        } else {
+            let safeCharIndex = min(caretLocation, nsString.length - 1)
+            let glyphIndex = layoutManager.glyphIndexForCharacter(at: safeCharIndex)
+            lineRect = layoutManager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: nil)
+        }
+
+        return NSRect(
+            x: 0,
+            y: lineRect.minY + textContainerOrigin.y,
+            width: bounds.width,
+            height: lineRect.height
+        )
+    }
+
+    private func defaultLineHeight() -> CGFloat {
+        if let layoutManager {
+            return layoutManager.defaultLineHeight(for: editorFont) + editorLineSpacing
+        }
+        return editorFont.pointSize * 1.3 + editorLineSpacing
+    }
+}
