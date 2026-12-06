@@ -192,6 +192,13 @@ final class LocalImageSchemeHandler: NSObject, WKURLSchemeHandler {
                 }
                 for folder in authorizedFolders {
                     candidates.append(folder.appendingPathComponent(relativePath))
+                    let folderPrefix = folder.lastPathComponent + "/"
+                    if relativePath.hasPrefix(folderPrefix) {
+                        let stripped = String(relativePath.dropFirst(folderPrefix.count))
+                        if !stripped.isEmpty {
+                            candidates.append(folder.appendingPathComponent(stripped))
+                        }
+                    }
                 }
             }
             return candidates

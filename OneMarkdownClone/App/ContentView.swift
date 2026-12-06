@@ -43,9 +43,43 @@ struct ContentView: View {
     @State private var viewMode: ViewMode = .split
     @State private var showingInfoPopover = false
     @State private var lastVisibleEditorLine: (Int, Double) = (1, 0.0)
+    @State private var dismissedAuthBanner = false
+
+    private var hasUnresolvedLocalImages: Bool {
+        InlineImageController.hasUnresolvedLocalImages(
+            in: document.text,
+            documentDirectory: fileURL?.deletingLastPathComponent(),
+            authorizedFolders: settings.authorizedFolders
+        )
+    }
 
     var body: some View {
-        HSplitView {
+        VStack(spacing: 0) {
+            if hasUnresolvedLocalImages && !dismissedAuthBanner {
+                HStack(spacing: 10) {
+                    Image(systemName: "folder.badge.questionmark")
+                        .foregroundStyle(.secondary)
+                    Text("Local images could not be loaded. Authorize their folder so macOS Sandbox allows access.")
+                        .font(.callout)
+                        .lineLimit(2)
+                    Spacer()
+                    Button("Authorize Folder…") {
+                        settings.addFolder(initialDirectory: fileURL?.deletingLastPathComponent())
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    Button("Dismiss") {
+                        dismissedAuthBanner = true
+                    }
+                    .controlSize(.small)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(.bar)
+                Divider()
+            }
+
+            HSplitView {
             MarkdownEditorView(
                 text: $document.text,
                 documentURL: fileURL,
@@ -83,8 +117,12 @@ struct ContentView: View {
             .opacity(viewMode == .editorOnly ? 0 : 1)
             .allowsHitTesting(viewMode != .editorOnly)
             .accessibilityHidden(viewMode == .editorOnly)
+            }
         }
         .frame(minWidth: 640, minHeight: 420)
+        .onChange(of: fileURL) { _, _ in
+            dismissedAuthBanner = false
+        }
         .background(WindowTabbingAccessor(preference: settings.windowTabbingPreference))
         .focusedValue(\.exportPDFAction, triggerPDFExport)
         .onChange(of: viewMode) { oldMode, newMode in

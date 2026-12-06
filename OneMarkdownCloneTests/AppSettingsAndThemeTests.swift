@@ -111,4 +111,27 @@ final class AppSettingsAndThemeTests: XCTestCase {
         XCTAssertEqual(reloaded.latexConfig.displayBracket, false)
         XCTAssertEqual(reloaded.latexConfig.customMacros, "{\"RR\": \"\\\\mathbb{R}\"}")
     }
+
+    func testAddAndRemoveAuthorizedFolderPersistsBookmarkInSandbox() throws {
+        let suiteName = "AppSettingsBookmark-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let settings = AppSettings(userDefaults: defaults)
+        XCTAssertEqual(settings.authorizationRevision, 0)
+        settings.addAuthorizedFolders([folder])
+        XCTAssertEqual(settings.authorizedFolders.count, 1, "Failed to bookmark folder at \(folder.path)")
+        XCTAssertEqual(settings.authorizationRevision, 1)
+
+        let reloaded = AppSettings(userDefaults: defaults)
+        XCTAssertEqual(reloaded.authorizedFolders.map(\.standardizedFileURL), [folder.standardizedFileURL])
+
+        reloaded.removeFolder(at: IndexSet(integer: 0))
+        XCTAssertTrue(reloaded.authorizedFolders.isEmpty)
+        XCTAssertEqual(reloaded.authorizationRevision, 1)
+    }
 }

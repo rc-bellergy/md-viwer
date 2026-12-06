@@ -115,6 +115,7 @@ final class AppSettings: ObservableObject {
     }
 
     @Published private(set) var authorizedFolders: [URL] = []
+    @Published private(set) var authorizationRevision: Int = 0
 
     init(userDefaults: UserDefaults = .standard) {
         self.userDefaults = userDefaults
@@ -152,11 +153,12 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    func addFolder() {
+    func addFolder(initialDirectory: URL? = nil) {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
+        panel.directoryURL = initialDirectory
         panel.prompt = "Authorize"
         panel.message = "Select a folder containing images referenced by your Markdown documents."
 
@@ -182,11 +184,13 @@ final class AppSettings: ObservableObject {
             didChange = true
         }
         if didChange {
+            authorizationRevision += 1
             persistBookmarks()
         }
     }
 
     func removeFolder(at offsets: IndexSet) {
+        var didChange = false
         for index in offsets.sorted(by: >) {
             guard authorizedFolders.indices.contains(index) else { continue }
             let removedURL = authorizedFolders[index]
@@ -198,8 +202,12 @@ final class AppSettings: ObservableObject {
             if bookmarkDataList.indices.contains(index) {
                 bookmarkDataList.remove(at: index)
             }
+            didChange = true
         }
-        persistBookmarks()
+        if didChange {
+            authorizationRevision += 1
+            persistBookmarks()
+        }
     }
 
     private func saveLaTeXConfig() {

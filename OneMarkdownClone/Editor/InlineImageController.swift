@@ -96,6 +96,22 @@ final class InlineImageController: NSObject, NSLayoutManagerDelegate {
         currentMatches
     }
 
+    static func hasUnresolvedLocalImages(
+        in text: String,
+        documentDirectory: URL?,
+        authorizedFolders: [URL]
+    ) -> Bool {
+        guard text.contains("![") else { return false }
+        let inspector = InlineImageController()
+        inspector.update(
+            text: text,
+            documentDirectory: documentDirectory,
+            authorizedFolders: authorizedFolders,
+            mode: .showInEditor
+        )
+        return inspector.matches().contains { $0.resolvedURL == nil }
+    }
+
     func extraHeight(forLineRange range: NSRange, containerWidth: CGFloat) -> CGFloat {
         guard mode == .showInEditor,
               let match = matchByLineLocation[range.location],
@@ -280,6 +296,13 @@ final class InlineImageController: NSObject, NSLayoutManagerDelegate {
                 }
                 for folder in authorizedFolders {
                     candidates.append(folder.appendingPathComponent(variant))
+                    let folderPrefix = folder.lastPathComponent + "/"
+                    if variant.hasPrefix(folderPrefix) {
+                        let stripped = String(variant.dropFirst(folderPrefix.count))
+                        if !stripped.isEmpty {
+                            candidates.append(folder.appendingPathComponent(stripped))
+                        }
+                    }
                 }
             }
         }
