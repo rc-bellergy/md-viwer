@@ -58,6 +58,35 @@ final class AppSettingsAndThemeTests: XCTestCase {
         XCTAssertEqual(manager.effectiveEditorAppearance(choice: .matchPreviewTheme, themeID: "one-teal"), .light)
     }
 
+    func testThemeManagerResolvesFromCachedAvailableThemesWithoutRescanning() throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let manager = ThemeManager(customThemesDirectory: tempDir)
+        XCTAssertFalse(manager.availableThemes.contains { $0.id == "custom:late" })
+
+        let lateCSS = tempDir.appendingPathComponent("late.css")
+        try "/* @appearance: dark */\nbody { background: #000; }".write(to: lateCSS, atomically: true, encoding: .utf8)
+
+        // When customDirectory == nil, theme(withID:) must use cached availableThemes without rescanning disk
+        XCTAssertEqual(manager.theme(withID: "custom:late").id, "one-teal")
+        XCTAssertEqual(manager.effectiveEditorAppearance(choice: .matchPreviewTheme, themeID: "custom:late"), .light)
+
+        // Explicit customDirectory still scans that directory
+        XCTAssertEqual(manager.theme(withID: "custom:late", customDirectory: tempDir).id, "custom:late")
+        XCTAssertEqual(manager.effectiveEditorAppearance(choice: .matchPreviewTheme, themeID: "custom:late", customDirectory: tempDir), .dark)
+
+        // Refreshing populates availableThemes and allows nil-directory lookup
+        manager.refreshThemes()
+        XCTAssertEqual(manager.theme(withID: "custom:late").id, "custom:late")
+        XCTAssertEqual(manager.effectiveEditorAppearance(choice: .matchPreviewTheme, themeID: "custom:late"), .dark)
+
+        // Removing the file does not evict cached entry until refreshThemes()
+        try FileManager.default.removeItem(at: lateCSS)
+        XCTAssertEqual(manager.theme(withID: "custom:late").id, "custom:late")
+    }
+
     func testCustomUserDefaultsIsolationAndLaTeXConfigPersistence() {
         let suiteName = "AppSettingsIsolation-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!

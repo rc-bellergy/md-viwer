@@ -350,16 +350,20 @@
                 if (/^file:\/\//i.test(trimmed)) {
                     try {
                         const parsed = new URL(trimmed);
-                        return 'omd-local://abs' + parsed.pathname;
+                        let pathname = parsed.pathname;
+                        try {
+                            pathname = decodeURIComponent(pathname);
+                        } catch (_) {}
+                        return 'omd-local://abs?path=' + encodeURIComponent(pathname);
                     } catch (_) {
-                        return 'omd-local://abs' + trimmed.replace(/^file:\/\//i, '');
+                        return 'omd-local://abs?path=' + encodeURIComponent(trimmed.replace(/^file:\/\//i, ''));
                     }
                 }
                 if (trimmed.startsWith('/')) {
-                    return 'omd-local://abs' + trimmed;
+                    return 'omd-local://abs?path=' + encodeURIComponent(trimmed);
                 }
                 const normalizedRel = trimmed.replace(/^\.\//, '');
-                return 'omd-local://doc/' + normalizedRel;
+                return 'omd-local://doc?path=' + encodeURIComponent(normalizedRel);
             }
 
             function slugifyHeading(text, usedIDs) {

@@ -20,6 +20,7 @@ final class HighlightingTextView: NSTextView {
     var keyBindingPreset: KeyBindingPreset = .mweb
     var autocorrectOrderedList: Bool = true
     var perCharacterUndo: Bool = true
+    var isCollapsed: Bool = false
     var onVisibleLineChange: ((Int, Double) -> Void)?
 
     var editorFont: NSFont = .monospacedSystemFont(ofSize: 16, weight: .regular)
@@ -94,7 +95,12 @@ final class HighlightingTextView: NSTextView {
     }
 
     func notifyVisibleLineChanged() {
-        guard !suppressScrollNotifications else { return }
+        guard !suppressScrollNotifications,
+              !isCollapsed,
+              bounds.width > 1,
+              (superview == nil || visibleRect.width > 1) else {
+            return
+        }
         let (line, progress) = topVisibleSourceLineAndProgress()
         onVisibleLineChange?(line, progress)
     }

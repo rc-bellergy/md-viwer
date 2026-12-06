@@ -51,11 +51,60 @@ enum PDFExporter {
 
         await controller.flushRender()
 
+        let success = await exportWebView(webView, savingTo: targetURL, showsProgressPanel: true)
+        if !success {
+            await presentExportFailureAlert(on: webView.window, targetURL: targetURL)
+        }
+    }
+
+    @MainActor
+    static func exportWebView(
+        _ webView: WKWebView,
+        savingTo targetURL: URL,
+        showsProgressPanel: Bool = true
+    ) async -> Bool {
+        let originalFrame = webView.frame
+        let needsPrintableSize = originalFrame.width < 1 || originalFrame.height < 1
+        if needsPrintableSize {
+            webView.frame = NSRect(
+                x: originalFrame.origin.x,
+                y: originalFrame.origin.y,
+                width: max(originalFrame.width, a4PaperSize.width),
+                height: max(originalFrame.height, a4PaperSize.height)
+            )
+            webView.layoutSubtreeIfNeeded()
+        }
+        defer {
+            if needsPrintableSize {
+                webView.frame = originalFrame
+                webView.layoutSubtreeIfNeeded()
+            }
+        }
+
         let printInfo = makePrintInfo(savingTo: targetURL)
         let operation = webView.printOperation(with: printInfo)
         operation.showsPrintPanel = false
-        operation.showsProgressPanel = true
-        _ = await runPrintOperation(operation, on: webView.window)
+        operation.showsProgressPanel = showsProgressPanel
+        return await runPrintOperation(operation, on: webView.window)
+    }
+
+    static func makeExportFailureAlert(targetURL: URL) -> NSAlert {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "PDF Export Failed"
+        alert.informativeText = "Could not export PDF to \"\(targetURL.lastPathComponent)\"."
+        alert.addButton(withTitle: "OK")
+        return alert
+    }
+
+    @MainActor
+    static func presentExportFailureAlert(on window: NSWindow?, targetURL: URL) async {
+        let alert = makeExportFailureAlert(targetURL: targetURL)
+        if let window {
+            await alert.beginSheetModal(for: window)
+        } else {
+            alert.runModal()
+        }
     }
 
     @MainActor
