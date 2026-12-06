@@ -12,6 +12,14 @@ struct MarkdownEditorView: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> NSScrollView {
+        makeConfiguredScrollView(coordinator: context.coordinator)
+    }
+
+    func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        updateConfiguredScrollView(scrollView, coordinator: context.coordinator)
+    }
+
+    func makeConfiguredScrollView(coordinator: Coordinator) -> NSScrollView {
         let scrollView = NSScrollView()
         scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = false
@@ -26,10 +34,10 @@ struct MarkdownEditorView: NSViewRepresentable {
 
         textStorage.addLayoutManager(layoutManager)
         layoutManager.addTextContainer(textContainer)
-        layoutManager.delegate = context.coordinator.inlineImageController
+        layoutManager.delegate = coordinator.inlineImageController
 
         let textView = HighlightingTextView(frame: .zero, textContainer: textContainer)
-        textView.inlineImageController = context.coordinator.inlineImageController
+        textView.inlineImageController = coordinator.inlineImageController
         textView.minSize = NSSize(width: 0, height: 0)
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         textView.isVerticallyResizable = true
@@ -45,27 +53,27 @@ struct MarkdownEditorView: NSViewRepresentable {
         textView.isAutomaticDashSubstitutionEnabled = false
         textView.isAutomaticTextReplacementEnabled = false
         textView.isAutomaticSpellingCorrectionEnabled = false
-        textView.delegate = context.coordinator
+        textView.delegate = coordinator
 
         scrollView.documentView = textView
 
         scrollView.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(
-            context.coordinator,
+            coordinator,
             selector: #selector(Coordinator.contentViewBoundsDidChange(_:)),
             name: NSView.boundsDidChangeNotification,
             object: scrollView.contentView
         )
 
-        context.coordinator.textView = textView
-        applySettingsAndText(to: textView, in: scrollView, coordinator: context.coordinator, forceHighlight: true)
+        coordinator.textView = textView
+        applySettingsAndText(to: textView, in: scrollView, coordinator: coordinator, forceHighlight: true)
         return scrollView
     }
 
-    func updateNSView(_ scrollView: NSScrollView, context: Context) {
-        context.coordinator.parent = self
+    func updateConfiguredScrollView(_ scrollView: NSScrollView, coordinator: Coordinator) {
+        coordinator.parent = self
         guard let textView = scrollView.documentView as? HighlightingTextView else { return }
-        applySettingsAndText(to: textView, in: scrollView, coordinator: context.coordinator, forceHighlight: false)
+        applySettingsAndText(to: textView, in: scrollView, coordinator: coordinator, forceHighlight: false)
     }
 
     private func applySettingsAndText(
@@ -187,10 +195,7 @@ struct MarkdownEditorView: NSViewRepresentable {
             lastAuthorizedFolders = authorizedFolders
             lastEditorImageMode = mode
 
-            let matchesChanged = previousMatches.count != updatedMatches.count
-                || zip(previousMatches, updatedMatches).contains { oldMatch, newMatch in
-                    oldMatch.resolvedURL != newMatch.resolvedURL || oldMatch.lineRange.length != newMatch.lineRange.length
-                }
+            let matchesChanged = previousMatches != updatedMatches
 
             if (forceInvalidation || rootsChanged || modeChanged || matchesChanged),
                let layoutManager = textView.layoutManager {
