@@ -26,8 +26,10 @@ struct MarkdownEditorView: NSViewRepresentable {
 
         textStorage.addLayoutManager(layoutManager)
         layoutManager.addTextContainer(textContainer)
+        layoutManager.delegate = context.coordinator.inlineImageController
 
         let textView = HighlightingTextView(frame: .zero, textContainer: textContainer)
+        textView.inlineImageController = context.coordinator.inlineImageController
         textView.minSize = NSSize(width: 0, height: 0)
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         textView.isVerticallyResizable = true
@@ -115,13 +117,21 @@ struct MarkdownEditorView: NSViewRepresentable {
             scrollView.appearance = textView.appearance
             scrollView.backgroundColor = textView.backgroundColor
         }
+
+        coordinator.refreshInlineImages(in: textView, forceInvalidation: forceHighlight)
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: MarkdownEditorView
         weak var textView: HighlightingTextView?
+        let inlineImageController = InlineImageController()
         var isUpdatingFromTextView = false
         var lastAppearanceSignature: String?
+
+        private var lastImageText: String?
+        private var lastDocumentDirectory: URL?
+        private var lastAuthorizedFolders: [URL] = []
+        private var lastEditorImageMode: EditorImageMode?
 
         init(_ parent: MarkdownEditorView) {
             self.parent = parent
@@ -141,6 +151,60 @@ struct MarkdownEditorView: NSViewRepresentable {
                 isUpdatingFromTextView = true
                 parent.text = updatedText
                 isUpdatingFromTextView = false
+            }
+            refreshInlineImages(in: textView, forceInvalidation: false)
+        }
+
+        func refreshInlineImages(in textView: HighlightingTextView, forceInvalidation: Bool) {
+            let documentDirectory = parent.documentURL?.deletingLastPathComponent().standardizedFileURL
+            let authorizedFolders = parent.settings.authorizedFolders
+            let mode = parent.settings.editorImageMode
+            let currentText = textView.string
+
+            let rootsChanged = documentDirectory != lastDocumentDirectory || authorizedFolders != lastAuthorizedFolders
+            let modeChanged = mode != lastEditorImageMode
+            let textChanged = currentText != lastImageText
+
+            if textView.hasMarkedText() && !rootsChanged && !modeChanged && !forceInvalidation {
+                return
+            }
+
+            guard forceInvalidation || rootsChanged || modeChanged || textChanged else {
+                return
+            }
+
+            let previousMatches = inlineImageController.matches()
+            inlineImageController.update(
+                text: currentText,
+                documentDirectory: documentDirectory,
+                authorizedFolders: authorizedFolders,
+                mode: mode
+            )
+            let updatedMatches = inlineImageController.matches()
+
+            lastImageText = currentText
+            lastDocumentDirectory = documentDirectory
+            lastAuthorizedFolders = authorizedFolders
+            lastEditorImageMode = mode
+
+            let matchesChanged = previousMatches.count != updatedMatches.count
+                || zip(previousMatches, updatedMatches).contains { oldMatch, newMatch in
+                    oldMatch.resolvedURL != newMatch.resolvedURL || oldMatch.lineRange.length != newMatch.lineRange.length
+                }
+
+            if (forceInvalidation || rootsChanged || modeChanged || matchesChanged),
+               let layoutManager = textView.layoutManager {
+                let fullLength = (currentText as NSString).length
+                if fullLength > 0 {
+                    layoutManager.invalidateLayout(
+                        forCharacterRange: NSRange(location: 0, length: fullLength),
+                        actualCharacterRange: nil
+                    )
+                    if let textContainer = textView.textContainer {
+                        layoutManager.ensureLayout(for: textContainer)
+                    }
+                }
+                textView.needsDisplay = true
             }
         }
 

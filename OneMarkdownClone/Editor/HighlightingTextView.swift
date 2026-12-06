@@ -24,6 +24,7 @@ final class HighlightingTextView: NSTextView {
 
     var editorFont: NSFont = .monospacedSystemFont(ofSize: 16, weight: .regular)
     var editorLineSpacing: CGFloat = 2
+    var inlineImageController: InlineImageController?
 
     private let syntaxHighlighter = MarkdownSyntaxHighlighter()
     private let fallbackUndoManager: UndoManager = {
@@ -233,6 +234,19 @@ final class HighlightingTextView: NSTextView {
             editorPalette.activeLine.setFill()
             lineRect.fill()
         }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard let layoutManager, let textContainer else {
+            return
+        }
+        inlineImageController?.drawImages(
+            in: self,
+            layoutManager: layoutManager,
+            textContainer: textContainer,
+            dirtyRect: dirtyRect
+        )
     }
 
     private func updateTypingAttributes() {
