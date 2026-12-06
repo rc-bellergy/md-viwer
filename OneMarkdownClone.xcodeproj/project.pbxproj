@@ -1,0 +1,476 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		385678187B3EDF52DA4B5996 /* OneMarkdownCloneApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF1E9FC25C5BD43DEDAA2D39 /* OneMarkdownCloneApp.swift */; };
+		565EEBC2A62EE407D947B1F3 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CF1D776E21B9949DD900746 /* ContentView.swift */; };
+		24D5C462CA605C69BA43A3B5 /* UTType+Markdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AA6A9D47361328094859E0B /* UTType+Markdown.swift */; };
+		EA7349E99FD707E86D7B1868 /* MarkdownDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E193C894EC56AFA02351A41 /* MarkdownDocument.swift */; };
+		2B8195F9541D622DABD446CF /* MarkdownDocumentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE934C59853F64672DEF8C34 /* MarkdownDocumentTests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		11809352A555BC659DD7F622 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 15236D6AB0B8FB47556C5288 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 7E915A13C46473A52AC98F71;
+			remoteInfo = OneMarkdownClone;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		660BFA1BA09F9E248313B5AA /* OneMarkdownClone.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OneMarkdownClone.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C7B5A94D1C2D2E199156BD3B /* OneMarkdownCloneTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = OneMarkdownCloneTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		FF1E9FC25C5BD43DEDAA2D39 /* OneMarkdownCloneApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OneMarkdownCloneApp.swift; sourceTree = "<group>"; };
+		4CF1D776E21B9949DD900746 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		4AA6A9D47361328094859E0B /* UTType+Markdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UTType+Markdown.swift"; sourceTree = "<group>"; };
+		8E193C894EC56AFA02351A41 /* MarkdownDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownDocument.swift; sourceTree = "<group>"; };
+		EE934C59853F64672DEF8C34 /* MarkdownDocumentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownDocumentTests.swift; sourceTree = "<group>"; };
+		06AD3FC1C831D602F431E3FF /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		2C16A9567BF1BA03379542C1 /* OneMarkdownClone.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = OneMarkdownClone.entitlements; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		F001BC2AF9EB5498B3360756 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F115AF690239BFBFCB7B4DE6 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		ADCF10F76EBF2A74473E9DC4 = {
+			isa = PBXGroup;
+			children = (
+				1FC0C977CA99AA1F7C078095 /* OneMarkdownClone */,
+				6C2A77778BF20E2C274D5721 /* OneMarkdownCloneTests */,
+				5151B46607EBC8890D8DFCC2 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		5151B46607EBC8890D8DFCC2 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				660BFA1BA09F9E248313B5AA /* OneMarkdownClone.app */,
+				C7B5A94D1C2D2E199156BD3B /* OneMarkdownCloneTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		1FC0C977CA99AA1F7C078095 /* OneMarkdownClone */ = {
+			isa = PBXGroup;
+			children = (
+				06AD3FC1C831D602F431E3FF /* Info.plist */,
+				2C16A9567BF1BA03379542C1 /* OneMarkdownClone.entitlements */,
+				19577C5B4798EA6009B2A276 /* App */,
+				7C2C078522F7E367DFF1B43B /* Document */,
+				80333D1AF343EE298D9C4AA9 /* Editor */,
+				18B7797BFD120A3549F26546 /* Preview */,
+				1A4A5C9485CAB2653A00634A /* Export */,
+				94795E039B12AEC6D4EED6C0 /* Settings */,
+				97B07F43794761DE342FB55C /* Resources */,
+			);
+			path = OneMarkdownClone;
+			sourceTree = "<group>";
+		};
+		6C2A77778BF20E2C274D5721 /* OneMarkdownCloneTests */ = {
+			isa = PBXGroup;
+			children = (
+				EE934C59853F64672DEF8C34 /* MarkdownDocumentTests.swift */,
+			);
+			path = OneMarkdownCloneTests;
+			sourceTree = "<group>";
+		};
+		19577C5B4798EA6009B2A276 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				FF1E9FC25C5BD43DEDAA2D39 /* OneMarkdownCloneApp.swift */,
+				4CF1D776E21B9949DD900746 /* ContentView.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		7C2C078522F7E367DFF1B43B /* Document */ = {
+			isa = PBXGroup;
+			children = (
+				4AA6A9D47361328094859E0B /* UTType+Markdown.swift */,
+				8E193C894EC56AFA02351A41 /* MarkdownDocument.swift */,
+			);
+			path = Document;
+			sourceTree = "<group>";
+		};
+		80333D1AF343EE298D9C4AA9 /* Editor */ = {
+			isa = PBXGroup;
+			children = (
+
+			);
+			path = Editor;
+			sourceTree = "<group>";
+		};
+		18B7797BFD120A3549F26546 /* Preview */ = {
+			isa = PBXGroup;
+			children = (
+
+			);
+			path = Preview;
+			sourceTree = "<group>";
+		};
+		1A4A5C9485CAB2653A00634A /* Export */ = {
+			isa = PBXGroup;
+			children = (
+
+			);
+			path = Export;
+			sourceTree = "<group>";
+		};
+		94795E039B12AEC6D4EED6C0 /* Settings */ = {
+			isa = PBXGroup;
+			children = (
+
+			);
+			path = Settings;
+			sourceTree = "<group>";
+		};
+		99D2E063917105F63F508EDA /* JS */ = {
+			isa = PBXGroup;
+			children = (
+
+			);
+			path = JS;
+			sourceTree = "<group>";
+		};
+		C6D5CFD1219A9F2565D86CC7 /* Themes */ = {
+			isa = PBXGroup;
+			children = (
+
+			);
+			path = Themes;
+			sourceTree = "<group>";
+		};
+		97B07F43794761DE342FB55C /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				99D2E063917105F63F508EDA /* JS */,
+				C6D5CFD1219A9F2565D86CC7 /* Themes */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		7E915A13C46473A52AC98F71 /* OneMarkdownClone */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 32995943DE67267A65D32CA9 /* Build configuration list for PBXNativeTarget "OneMarkdownClone" */;
+			buildPhases = (
+				8682261519D15BD64A9E5D31 /* Sources */,
+				F001BC2AF9EB5498B3360756 /* Frameworks */,
+				E28FAD8F60ECDED9B4AD087A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = OneMarkdownClone;
+			productName = OneMarkdownClone;
+			productReference = 660BFA1BA09F9E248313B5AA /* OneMarkdownClone.app */;
+			productType = "com.apple.product-type.application";
+		};
+		294E5B67578BC09333F7C3E4 /* OneMarkdownCloneTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 6137A6F58D979B3DA500C290 /* Build configuration list for PBXNativeTarget "OneMarkdownCloneTests" */;
+			buildPhases = (
+				B6F43314D0693B2B792DAE17 /* Sources */,
+				F115AF690239BFBFCB7B4DE6 /* Frameworks */,
+				2BD6B9B82414E6AB1198F133 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				AC56FEA34320AF0CEBFE18E6 /* PBXTargetDependency */,
+			);
+			name = OneMarkdownCloneTests;
+			productName = OneMarkdownCloneTests;
+			productReference = C7B5A94D1C2D2E199156BD3B /* OneMarkdownCloneTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		15236D6AB0B8FB47556C5288 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					7E915A13C46473A52AC98F71 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					294E5B67578BC09333F7C3E4 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = 7E915A13C46473A52AC98F71;
+					};
+				};
+			};
+			buildConfigurationList = 12D04D787E90C9B967248BFD /* Build configuration list for PBXProject "OneMarkdownClone" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = ADCF10F76EBF2A74473E9DC4;
+			productRefGroup = 5151B46607EBC8890D8DFCC2 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				7E915A13C46473A52AC98F71 /* OneMarkdownClone */,
+				294E5B67578BC09333F7C3E4 /* OneMarkdownCloneTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		E28FAD8F60ECDED9B4AD087A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		2BD6B9B82414E6AB1198F133 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		8682261519D15BD64A9E5D31 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				385678187B3EDF52DA4B5996 /* OneMarkdownCloneApp.swift in Sources */,
+				565EEBC2A62EE407D947B1F3 /* ContentView.swift in Sources */,
+				24D5C462CA605C69BA43A3B5 /* UTType+Markdown.swift in Sources */,
+				EA7349E99FD707E86D7B1868 /* MarkdownDocument.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B6F43314D0693B2B792DAE17 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2B8195F9541D622DABD446CF /* MarkdownDocumentTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		AC56FEA34320AF0CEBFE18E6 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 7E915A13C46473A52AC98F71 /* OneMarkdownClone */;
+			targetProxy = 11809352A555BC659DD7F622 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		877A6BA951A2EA0025A2ABE8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		959134B361DD7E21ADEA3164 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_FAST_MATH = YES;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		3CF6A4F2E05B3AAE7E2CBFEE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = OneMarkdownClone/OneMarkdownClone.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = OneMarkdownClone/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.onemarkdownclone.OneMarkdownClone;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+			};
+			name = Debug;
+		};
+		23FB2CAEB38545C3793097DD /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = OneMarkdownClone/OneMarkdownClone.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = OneMarkdownClone/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.onemarkdownclone.OneMarkdownClone;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+			};
+			name = Release;
+		};
+		E2657B9FA91DD4A55652006F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.onemarkdownclone.OneMarkdownCloneTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/OneMarkdownClone.app/Contents/MacOS/OneMarkdownClone";
+			};
+			name = Debug;
+		};
+		B4343C19535B18410503AED7 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.onemarkdownclone.OneMarkdownCloneTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/OneMarkdownClone.app/Contents/MacOS/OneMarkdownClone";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		12D04D787E90C9B967248BFD /* Build configuration list for PBXProject "OneMarkdownClone" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				877A6BA951A2EA0025A2ABE8 /* Debug */,
+				959134B361DD7E21ADEA3164 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		32995943DE67267A65D32CA9 /* Build configuration list for PBXNativeTarget "OneMarkdownClone" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3CF6A4F2E05B3AAE7E2CBFEE /* Debug */,
+				23FB2CAEB38545C3793097DD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		6137A6F58D979B3DA500C290 /* Build configuration list for PBXNativeTarget "OneMarkdownCloneTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E2657B9FA91DD4A55652006F /* Debug */,
+				B4343C19535B18410503AED7 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 15236D6AB0B8FB47556C5288 /* Project object */;
+}
