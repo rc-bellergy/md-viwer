@@ -1,0 +1,256 @@
+import Foundation
+import UniformTypeIdentifiers
+import WebKit
+
+final class LocalImageSchemeHandler: NSObject, WKURLSchemeHandler {
+    static let scheme = "omd-local"
+
+    private let documentDirectoryProvider: () -> URL?
+    private let authorizedFoldersProvider: () -> [URL]
+    private let lock = NSLock()
+    private var stoppedTaskIDs = Set<ObjectIdentifier>()
+
+    private static let placeholderSVGData: Data = {
+        let svg = """
+        <svg xmlns="http://www.w3.org/2000/svg" width="320" height="84" viewBox="0 0 320 84">
+          <rect x="1" y="1" width="318" height="82" rx="8" fill="#f3f4f6" stroke="#d1d5db" stroke-width="1.5"/>
+          <path d="M26 56l12-14 10 11 8-9 14 12H26z" fill="#9ca3af"/>
+          <circle cx="36" cy="30" r="4.5" fill="#9ca3af"/>
+          <text x="84" y="39" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="600" fill="#4b5563">Image unavailable</text>
+          <text x="84" y="57" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11" fill="#6b7280">Missing or folder not authorized</text>
+        </svg>
+        """
+        return Data(svg.utf8)
+    }()
+
+    init(
+        documentDirectoryProvider: @escaping () -> URL?,
+        authorizedFoldersProvider: @escaping () -> [URL]
+    ) {
+        self.documentDirectoryProvider = documentDirectoryProvider
+        self.authorizedFoldersProvider = authorizedFoldersProvider
+        super.init()
+    }
+
+    func resolveURL(for requestURL: URL) -> URL? {
+        guard requestURL.scheme?.lowercased() == Self.scheme else {
+            return nil
+        }
+
+        let documentDirectory = documentDirectoryProvider()
+        let authorizedFolders = authorizedFoldersProvider()
+        let allowedRoots = canonicalRoots(
+            documentDirectory: documentDirectory,
+            authorizedFolders: authorizedFolders
+        )
+        guard !allowedRoots.isEmpty else {
+            return nil
+        }
+
+        let candidates = candidateFileURLs(
+            for: requestURL,
+            documentDirectory: documentDirectory,
+            authorizedFolders: authorizedFolders
+        )
+
+        for candidate in candidates {
+            let standardizedCandidate = candidate.standardizedFileURL
+            let canonicalPath = standardizedCandidate.resolvingSymlinksInPath().path
+            guard isCanonicalPathAllowed(canonicalPath, allowedRoots: allowedRoots) else {
+                continue
+            }
+
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: canonicalPath, isDirectory: &isDirectory),
+                  !isDirectory.boolValue else {
+                continue
+            }
+            return standardizedCandidate
+        }
+
+        return nil
+    }
+
+    func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
+        let taskID = ObjectIdentifier(urlSchemeTask)
+        if isTaskStopped(taskID) {
+            clearStoppedState(taskID)
+            return
+        }
+
+        let requestURL = urlSchemeTask.request.url
+        if let requestURL,
+           let fileURL = resolveURL(for: requestURL),
+           let data = try? Data(contentsOf: fileURL.resolvingSymlinksInPath()) {
+            let mime = mimeType(for: fileURL)
+            deliverResponse(data: data, mimeType: mime, requestURL: requestURL, to: urlSchemeTask, taskID: taskID)
+        } else {
+            let fallbackURL = requestURL ?? URL(string: "\(Self.scheme)://doc/unavailable.svg")!
+            deliverResponse(
+                data: Self.placeholderSVGData,
+                mimeType: "image/svg+xml",
+                requestURL: fallbackURL,
+                to: urlSchemeTask,
+                taskID: taskID
+            )
+        }
+    }
+
+    func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {
+        let taskID = ObjectIdentifier(urlSchemeTask)
+        lock.lock()
+        stoppedTaskIDs.insert(taskID)
+        lock.unlock()
+    }
+
+    // MARK: - Helpers
+
+    private func deliverResponse(
+        data: Data,
+        mimeType: String,
+        requestURL: URL,
+        to task: WKURLSchemeTask,
+        taskID: ObjectIdentifier
+    ) {
+        guard !isTaskStopped(taskID) else {
+            clearStoppedState(taskID)
+            return
+        }
+
+        let headers = [
+            "Content-Type": mimeType,
+            "Content-Length": "\(data.count)",
+            "Cache-Control": "no-store"
+        ]
+        let response = HTTPURLResponse(
+            url: requestURL,
+            statusCode: 200,
+            httpVersion: "HTTP/1.1",
+            headerFields: headers
+        ) ?? URLResponse(
+            url: requestURL,
+            mimeType: mimeType,
+            expectedContentLength: data.count,
+            textEncodingName: nil
+        )
+
+        task.didReceive(response)
+        guard !isTaskStopped(taskID) else {
+            clearStoppedState(taskID)
+            return
+        }
+        task.didReceive(data)
+        guard !isTaskStopped(taskID) else {
+            clearStoppedState(taskID)
+            return
+        }
+        task.didFinish()
+        clearStoppedState(taskID)
+    }
+
+    private func isTaskStopped(_ taskID: ObjectIdentifier) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return stoppedTaskIDs.contains(taskID)
+    }
+
+    private func clearStoppedState(_ taskID: ObjectIdentifier) {
+        lock.lock()
+        stoppedTaskIDs.remove(taskID)
+        lock.unlock()
+    }
+
+    private func candidateFileURLs(
+        for requestURL: URL,
+        documentDirectory: URL?,
+        authorizedFolders: [URL]
+    ) -> [URL] {
+        guard let host = requestURL.host?.lowercased() else {
+            return []
+        }
+
+        switch host {
+        case "doc":
+            var relativePath = requestURL.path
+            while relativePath.hasPrefix("/") {
+                relativePath.removeFirst()
+            }
+            guard !relativePath.isEmpty else { return [] }
+
+            if let documentDirectory {
+                return [documentDirectory.appendingPathComponent(relativePath)]
+            }
+            return authorizedFolders.map { $0.appendingPathComponent(relativePath) }
+
+        case "abs":
+            let rawPath = requestURL.path
+            guard rawPath.hasPrefix("/"), rawPath.count > 1 else { return [] }
+            return [URL(fileURLWithPath: rawPath)]
+
+        default:
+            return []
+        }
+    }
+
+    private func canonicalRoots(
+        documentDirectory: URL?,
+        authorizedFolders: [URL]
+    ) -> [String] {
+        var roots: [URL] = []
+        if let documentDirectory {
+            roots.append(documentDirectory)
+        }
+        roots.append(contentsOf: authorizedFolders)
+
+        var seen = Set<String>()
+        var result: [String] = []
+        for root in roots {
+            let canonical = root.standardizedFileURL.resolvingSymlinksInPath().path
+            if seen.insert(canonical).inserted {
+                result.append(canonical)
+            }
+        }
+        return result
+    }
+
+    private func isCanonicalPathAllowed(_ path: String, allowedRoots: [String]) -> Bool {
+        for root in allowedRoots {
+            if path == root {
+                return true
+            }
+            let prefix = root == "/" ? "/" : root + "/"
+            if path.hasPrefix(prefix) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private func mimeType(for url: URL) -> String {
+        let ext = url.pathExtension.lowercased()
+        switch ext {
+        case "png":
+            return "image/png"
+        case "jpg", "jpeg":
+            return "image/jpeg"
+        case "gif":
+            return "image/gif"
+        case "webp":
+            return "image/webp"
+        case "svg":
+            return "image/svg+xml"
+        case "bmp":
+            return "image/bmp"
+        case "tif", "tiff":
+            return "image/tiff"
+        case "ico":
+            return "image/x-icon"
+        case "heic":
+            return "image/heic"
+        case "avif":
+            return "image/avif"
+        default:
+            return UTType(filenameExtension: ext)?.preferredMIMEType ?? "application/octet-stream"
+        }
+    }
+}

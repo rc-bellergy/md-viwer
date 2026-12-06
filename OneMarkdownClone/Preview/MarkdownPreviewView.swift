@@ -1,0 +1,117 @@
+import AppKit
+import SwiftUI
+import WebKit
+
+struct MarkdownPreviewView: NSViewRepresentable {
+    let markdown: String
+    let documentURL: URL?
+    let isPaused: Bool
+    @ObservedObject var settings: AppSettings
+    @ObservedObject var controller: PreviewController
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeNSView(context: Context) -> WKWebView {
+        makeConfiguredWebView(coordinator: context.coordinator)
+    }
+
+    func updateNSView(_ webView: WKWebView, context: Context) {
+        updateConfiguredWebView(webView, coordinator: context.coordinator)
+    }
+
+    func makeConfiguredWebView(coordinator: Coordinator) -> WKWebView {
+        coordinator.documentDirectory = documentURL?.deletingLastPathComponent().standardizedFileURL
+        coordinator.authorizedFolders = settings.authorizedFolders
+
+        let configuration = WKWebViewConfiguration()
+        let schemeHandler = LocalImageSchemeHandler(
+            documentDirectoryProvider: { [weak coordinator] in
+                coordinator?.documentDirectory
+            },
+            authorizedFoldersProvider: { [weak coordinator] in
+                coordinator?.authorizedFolders ?? []
+            }
+        )
+        configuration.setURLSchemeHandler(schemeHandler, forURLScheme: LocalImageSchemeHandler.scheme)
+
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+        webView.underPageBackgroundColor = .clear
+
+        controller.attach(webView: webView)
+        controller.loadShellIfNeeded()
+        syncControllerState(coordinator: coordinator, force: true)
+        return webView
+    }
+
+    func updateConfiguredWebView(_ webView: WKWebView, coordinator: Coordinator) {
+        coordinator.documentDirectory = documentURL?.deletingLastPathComponent().standardizedFileURL
+        coordinator.authorizedFolders = settings.authorizedFolders
+        syncControllerState(coordinator: coordinator, force: false)
+    }
+
+    private func syncControllerState(coordinator: Coordinator, force: Bool) {
+        let themeSignature = ThemeSignature(
+            selectedThemeID: settings.selectedThemeID,
+            fontName: settings.fontName,
+            fontSize: settings.fontSize,
+            lineSpacing: settings.lineSpacing,
+            textInsets: settings.textInsets,
+            lineWidth: settings.lineWidth
+        )
+
+        if force || coordinator.lastThemeSignature != themeSignature {
+            coordinator.lastThemeSignature = themeSignature
+            controller.applyThemeAndLayout(settings: settings)
+        }
+
+        guard !isPaused else {
+            coordinator.wasPaused = true
+            return
+        }
+
+        let renderSignature = RenderSignature(
+            markdown: markdown,
+            singleNewlineBreaks: settings.singleNewlineBreaks,
+            enableTOC: settings.enableTOC,
+            enableLaTeX: settings.enableLaTeX,
+            latexConfig: settings.latexConfig,
+            documentDirectory: coordinator.documentDirectory,
+            authorizedFolders: coordinator.authorizedFolders
+        )
+
+        if force || coordinator.wasPaused || coordinator.lastRenderSignature != renderSignature {
+            coordinator.lastRenderSignature = renderSignature
+            coordinator.wasPaused = false
+            controller.scheduleRender(markdown: markdown, settings: settings)
+        }
+    }
+
+    final class Coordinator {
+        var documentDirectory: URL?
+        var authorizedFolders: [URL] = []
+        var lastThemeSignature: ThemeSignature?
+        var lastRenderSignature: RenderSignature?
+        var wasPaused = false
+    }
+
+    struct ThemeSignature: Equatable {
+        let selectedThemeID: String
+        let fontName: String
+        let fontSize: Double
+        let lineSpacing: Double
+        let textInsets: Double
+        let lineWidth: Double
+    }
+
+    struct RenderSignature: Equatable {
+        let markdown: String
+        let singleNewlineBreaks: Bool
+        let enableTOC: Bool
+        let enableLaTeX: Bool
+        let latexConfig: LaTeXConfig
+        let documentDirectory: URL?
+        let authorizedFolders: [URL]
+    }
+}
