@@ -94,6 +94,13 @@ final class HighlightingTextView: NSTextView {
         suppressScrollNotifications = suppress
     }
 
+    func triggerFindPanelAction(_ action: NSTextFinder.Action) {
+        window?.makeFirstResponder(self)
+        let sender = NSMenuItem()
+        sender.tag = action.rawValue
+        performFindPanelAction(sender)
+    }
+
     func notifyVisibleLineChanged() {
         guard !suppressScrollNotifications,
               !isCollapsed,

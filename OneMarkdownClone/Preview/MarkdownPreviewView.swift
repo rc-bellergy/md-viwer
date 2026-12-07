@@ -55,7 +55,7 @@ struct MarkdownPreviewView: NSViewRepresentable {
         let themeSignature = ThemeSignature(
             selectedThemeID: settings.selectedThemeID,
             fontName: settings.fontName,
-            fontSize: settings.fontSize,
+            fontSize: settings.previewFontSize,
             lineSpacing: settings.lineSpacing,
             textInsets: settings.textInsets,
             lineWidth: settings.lineWidth

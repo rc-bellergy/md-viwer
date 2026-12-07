@@ -274,4 +274,37 @@ final class EditorBehaviorTests: XCTestCase {
         textView.notifyVisibleLineChanged()
         XCTAssertEqual(scrollCallbacks, 2)
     }
+
+    func testFindBarEnabledAndActionBridgeTriggersFindPanelAction() {
+        var text = "Alpha beta gamma alpha"
+        let binding = Binding(get: { text }, set: { text = $0 })
+        let settings = AppSettings.shared
+        let bridge = EditorActionBridge()
+
+        let editorView = MarkdownEditorView(
+            text: binding,
+            documentURL: nil,
+            isCollapsed: false,
+            settings: settings,
+            actionBridge: bridge
+        )
+        let coordinator = editorView.makeCoordinator()
+        let scrollView = editorView.makeConfiguredScrollView(coordinator: coordinator)
+        let textView = scrollView.documentView as! HighlightingTextView
+
+        XCTAssertTrue(textView.usesFindBar)
+        XCTAssertTrue(textView.isIncrementalSearchingEnabled)
+        XCTAssertNotNil(bridge.performFind)
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 400),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false
+        )
+        window.contentView = scrollView
+
+        bridge.performFind?(.showFindInterface)
+        XCTAssertTrue(scrollView.isFindBarVisible)
+    }
 }

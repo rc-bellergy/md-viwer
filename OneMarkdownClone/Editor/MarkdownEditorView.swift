@@ -1,11 +1,16 @@
 import AppKit
 import SwiftUI
 
+final class EditorActionBridge {
+    var performFind: ((NSTextFinder.Action) -> Void)?
+}
+
 struct MarkdownEditorView: NSViewRepresentable {
     @Binding var text: String
     let documentURL: URL?
     var isCollapsed: Bool = false
     @ObservedObject var settings: AppSettings
+    var actionBridge: EditorActionBridge?
     var onVisibleLineChange: ((Int, Double) -> Void)?
 
     func makeCoordinator() -> Coordinator {
@@ -67,6 +72,9 @@ struct MarkdownEditorView: NSViewRepresentable {
         )
 
         coordinator.textView = textView
+        actionBridge?.performFind = { [weak textView] action in
+            textView?.triggerFindPanelAction(action)
+        }
         applySettingsAndText(to: textView, in: scrollView, coordinator: coordinator, forceHighlight: true)
         return scrollView
     }
