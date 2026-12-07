@@ -86,6 +86,7 @@ final class AppSettings: ObservableObject {
         static let editorAppearance = "editorAppearance"
         static let latexConfig = "latexConfig"
         static let authorizedImageFolderBookmarks = "authorizedImageFolderBookmarks"
+        static let selectedDocxTemplateID = "selectedDocxTemplateID"
     }
 
     private let userDefaults: UserDefaults
@@ -109,6 +110,7 @@ final class AppSettings: ObservableObject {
     @AppStorage var perCharacterUndo: Bool
     @AppStorage var selectedThemeID: String
     @AppStorage var editorAppearance: EditorAppearanceChoice
+    @AppStorage var selectedDocxTemplateID: String
 
     @Published var latexConfig: LaTeXConfig {
         didSet {
@@ -139,6 +141,7 @@ final class AppSettings: ObservableObject {
         _perCharacterUndo = AppStorage(wrappedValue: true, Keys.perCharacterUndo, store: userDefaults)
         _selectedThemeID = AppStorage(wrappedValue: "one-teal", Keys.selectedThemeID, store: userDefaults)
         _editorAppearance = AppStorage(wrappedValue: .matchPreviewTheme, Keys.editorAppearance, store: userDefaults)
+        _selectedDocxTemplateID = AppStorage(wrappedValue: "", Keys.selectedDocxTemplateID, store: userDefaults)
 
         if let data = userDefaults.data(forKey: Keys.latexConfig),
            let decoded = try? JSONDecoder().decode(LaTeXConfig.self, from: data) {

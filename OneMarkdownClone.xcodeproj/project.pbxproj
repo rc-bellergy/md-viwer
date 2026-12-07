@@ -41,6 +41,13 @@
 		F20000000000000000000002 /* PDFExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000002 /* PDFExporter.swift */; };
 		F20000000000000000000003 /* FocusedDocumentCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000003 /* FocusedDocumentCommands.swift */; };
 		F20000000000000000000004 /* WindowTabbingConfigurator.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000004 /* WindowTabbingConfigurator.swift */; };
+		F20000000000000000000005 /* ZipArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000005 /* ZipArchive.swift */; };
+		F20000000000000000000006 /* MarkdownASTParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000006 /* MarkdownASTParser.swift */; };
+		F20000000000000000000007 /* DocxTemplateInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000007 /* DocxTemplateInspector.swift */; };
+		F20000000000000000000008 /* DocxOOXMLBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000008 /* DocxOOXMLBuilder.swift */; };
+		F20000000000000000000009 /* DocxExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000009 /* DocxExporter.swift */; };
+		F2000000000000000000000A /* DocxTemplateManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000A /* DocxTemplateManager.swift */; };
+		F2000000000000000000000B /* DocxExporterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000B /* DocxExporterTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -90,6 +97,13 @@
 		F10000000000000000000002 /* PDFExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFExporter.swift; sourceTree = "<group>"; };
 		F10000000000000000000003 /* FocusedDocumentCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusedDocumentCommands.swift; sourceTree = "<group>"; };
 		F10000000000000000000004 /* WindowTabbingConfigurator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowTabbingConfigurator.swift; sourceTree = "<group>"; };
+		F10000000000000000000005 /* ZipArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZipArchive.swift; sourceTree = "<group>"; };
+		F10000000000000000000006 /* MarkdownASTParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownASTParser.swift; sourceTree = "<group>"; };
+		F10000000000000000000007 /* DocxTemplateInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocxTemplateInspector.swift; sourceTree = "<group>"; };
+		F10000000000000000000008 /* DocxOOXMLBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocxOOXMLBuilder.swift; sourceTree = "<group>"; };
+		F10000000000000000000009 /* DocxExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocxExporter.swift; sourceTree = "<group>"; };
+		F1000000000000000000000A /* DocxTemplateManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocxTemplateManager.swift; sourceTree = "<group>"; };
+		F1000000000000000000000B /* DocxExporterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocxExporterTests.swift; sourceTree = "<group>"; };
 		F6E5D4C3B2A10987654321FE /* AppSettingsAndThemeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettingsAndThemeTests.swift; sourceTree = "<group>"; };
 		FF1E9FC25C5BD43DEDAA2D39 /* OneMarkdownCloneApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OneMarkdownCloneApp.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -138,6 +152,11 @@
 			isa = PBXGroup;
 			children = (
 				F10000000000000000000002 /* PDFExporter.swift */,
+				F10000000000000000000005 /* ZipArchive.swift */,
+				F10000000000000000000006 /* MarkdownASTParser.swift */,
+				F10000000000000000000007 /* DocxTemplateInspector.swift */,
+				F10000000000000000000008 /* DocxOOXMLBuilder.swift */,
+				F10000000000000000000009 /* DocxExporter.swift */,
 			);
 			path = Export;
 			sourceTree = "<group>";
@@ -176,6 +195,7 @@
 				D10000000000000000000002 /* InlineImageControllerTests.swift */,
 				E10000000000000000000001 /* PreviewBridgeAndSchemeTests.swift */,
 				F10000000000000000000001 /* PDFExporterAndWorkspaceTests.swift */,
+				F1000000000000000000000B /* DocxExporterTests.swift */,
 			);
 			path = OneMarkdownCloneTests;
 			sourceTree = "<group>";
@@ -208,6 +228,7 @@
 				B10000000000000000000002 /* ThemeManager.swift */,
 				B10000000000000000000003 /* LaTeXSettingsSheet.swift */,
 				B10000000000000000000004 /* PreferencesView.swift */,
+				F1000000000000000000000A /* DocxTemplateManager.swift */,
 			);
 			path = Settings;
 			sourceTree = "<group>";
@@ -378,6 +399,12 @@
 				F20000000000000000000002 /* PDFExporter.swift in Sources */,
 				F20000000000000000000003 /* FocusedDocumentCommands.swift in Sources */,
 				F20000000000000000000004 /* WindowTabbingConfigurator.swift in Sources */,
+				F20000000000000000000005 /* ZipArchive.swift in Sources */,
+				F20000000000000000000006 /* MarkdownASTParser.swift in Sources */,
+				F20000000000000000000007 /* DocxTemplateInspector.swift in Sources */,
+				F20000000000000000000008 /* DocxOOXMLBuilder.swift in Sources */,
+				F20000000000000000000009 /* DocxExporter.swift in Sources */,
+				F2000000000000000000000A /* DocxTemplateManager.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -391,6 +418,7 @@
 				D20000000000000000000002 /* InlineImageControllerTests.swift in Sources */,
 				E20000000000000000000001 /* PreviewBridgeAndSchemeTests.swift in Sources */,
 				F20000000000000000000001 /* PDFExporterAndWorkspaceTests.swift in Sources */,
+				F2000000000000000000000B /* DocxExporterTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
