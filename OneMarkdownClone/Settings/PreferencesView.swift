@@ -4,10 +4,16 @@ import SwiftUI
 struct PreferencesView: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var themeManager: ThemeManager
+    @ObservedObject var docxTemplateManager: DocxTemplateManager
 
-    init(settings: AppSettings = .shared, themeManager: ThemeManager = .shared) {
+    init(
+        settings: AppSettings = .shared,
+        themeManager: ThemeManager = .shared,
+        docxTemplateManager: DocxTemplateManager = .shared
+    ) {
         self.settings = settings
         self.themeManager = themeManager
+        self.docxTemplateManager = docxTemplateManager
     }
 
     var body: some View {
@@ -20,6 +26,11 @@ struct PreferencesView: View {
             ThemesPreferencesTab(settings: settings, themeManager: themeManager)
                 .tabItem {
                     Label("Themes", systemImage: "paintbrush")
+                }
+
+            ExportPreferencesTab(settings: settings, templateManager: docxTemplateManager)
+                .tabItem {
+                    Label("Export", systemImage: "doc.richtext")
                 }
         }
         .frame(width: 580, height: 730)
@@ -326,6 +337,181 @@ private struct ThemesPreferencesTab: View {
         .padding(18)
         .onAppear {
             themeManager.refreshThemes()
+        }
+    }
+}
+
+private struct ExportPreferencesTab: View {
+    @ObservedObject var settings: AppSettings
+    @ObservedObject var templateManager: DocxTemplateManager
+    @State private var selectedTemplateID: String?
+    @State private var importErrorMessage: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            GroupBox("Default Word (.docx) Master Template") {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("Default Template")
+                            .frame(width: 140, alignment: .trailing)
+                        Picker("", selection: $settings.selectedDocxTemplateID) {
+                            Text("Built-in Default").tag("")
+                            if !templateManager.availableTemplates.isEmpty {
+                                Divider()
+                                ForEach(templateManager.availableTemplates) { template in
+                                    Text(template.displayName).tag(template.id)
+                                }
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(maxWidth: 280)
+                    }
+
+                    Text("When exporting to Word (.docx), the selected Master Template preserves its headers, footers, styles, and table formatting.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.leading, 148)
+                }
+                .padding(10)
+            }
+
+            GroupBox("Uploaded Master Templates") {
+                VStack(alignment: .leading, spacing: 10) {
+                    if templateManager.availableTemplates.isEmpty {
+                        Text("No Master Templates uploaded yet. Upload a .docx or .dotx file to use its headers, footers, styles, and table format.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 12)
+                    } else {
+                        List(selection: $selectedTemplateID) {
+                            ForEach(templateManager.availableTemplates) { template in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack {
+                                        Image(systemName: "doc.richtext")
+                                            .foregroundStyle(.secondary)
+                                        Text(template.displayName)
+                                            .fontWeight(.medium)
+                                        Spacer()
+                                        if settings.selectedDocxTemplateID == template.id {
+                                            Text("Default")
+                                                .font(.caption2)
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(Color.accentColor.opacity(0.15))
+                                                .clipShape(Capsule())
+                                        }
+                                    }
+                                    HStack(spacing: 6) {
+                                        ForEach(template.summary.preservedBadges, id: \.self) { badge in
+                                            Text(badge)
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 1)
+                                                .background(Color.secondary.opacity(0.12))
+                                                .clipShape(RoundedRectangle(cornerRadius: 4))
+                                        }
+                                        if template.summary.preservedBadges.isEmpty {
+                                            Text("Basic document template")
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    .padding(.leading, 22)
+                                }
+                                .padding(.vertical, 3)
+                                .tag(template.id)
+                            }
+                        }
+                        .frame(height: 180)
+                        .listStyle(.bordered)
+                    }
+
+                    if let importErrorMessage {
+                        Text(importErrorMessage)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    }
+
+                    HStack(spacing: 10) {
+                        Button("Upload Template…") {
+                            uploadTemplate()
+                        }
+                        Button("Set as Default") {
+                            if let selectedTemplateID {
+                                settings.selectedDocxTemplateID = selectedTemplateID
+                            }
+                        }
+                        .disabled(selectedTemplateID == nil)
+
+                        Button("Remove") {
+                            removeSelectedTemplate()
+                        }
+                        .disabled(selectedTemplateID == nil)
+
+                        Spacer()
+
+                        Button("Open Folder") {
+                            templateManager.ensureTemplatesDirectoryExists()
+                            NSWorkspace.shared.open(templateManager.templatesDirectory)
+                        }
+                        Button("Refresh") {
+                            templateManager.refreshTemplates()
+                        }
+                    }
+
+                    Text("Tip: Include a {{CONTENT}} paragraph in your Master Template to keep cover pages or preface sections before the exported Markdown; otherwise existing sample body text is replaced while keeping headers, footers, styles, and table formatting.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(10)
+            }
+
+            Spacer()
+        }
+        .padding(18)
+        .onAppear {
+            templateManager.refreshTemplates()
+        }
+    }
+
+    @MainActor
+    private func uploadTemplate() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = DocxTemplateManager.supportedContentTypes
+        panel.prompt = "Upload"
+        panel.message = "Select a Word Master Template (.docx or .dotx)."
+
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+
+        do {
+            let imported = try templateManager.importTemplate(from: url)
+            selectedTemplateID = imported.id
+            if settings.selectedDocxTemplateID.isEmpty {
+                settings.selectedDocxTemplateID = imported.id
+            }
+            importErrorMessage = nil
+        } catch {
+            importErrorMessage = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func removeSelectedTemplate() {
+        guard let targetID = selectedTemplateID else { return }
+        do {
+            try templateManager.deleteTemplate(id: targetID)
+            if settings.selectedDocxTemplateID == targetID {
+                settings.selectedDocxTemplateID = ""
+            }
+            selectedTemplateID = nil
+            importErrorMessage = nil
+        } catch {
+            importErrorMessage = error.localizedDescription
         }
     }
 }

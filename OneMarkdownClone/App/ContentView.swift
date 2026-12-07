@@ -127,6 +127,7 @@ struct ContentView: View {
         }
         .background(WindowTabbingAccessor(preference: settings.windowTabbingPreference))
         .focusedValue(\.exportPDFAction, triggerPDFExport)
+        .focusedValue(\.exportDocxAction, triggerDocxExport)
         .focusedValue(\.findAction, triggerFind)
         .onChange(of: viewMode) { oldMode, newMode in
             if oldMode == .editorOnly, newMode != .editorOnly {
@@ -184,6 +185,9 @@ struct ContentView: View {
                     Button("Export as PDF…") {
                         triggerPDFExport()
                     }
+                    Button("Export as Word (.docx)…") {
+                        triggerDocxExport()
+                    }
                 } label: {
                     Label("Export", systemImage: "square.and.arrow.up")
                 }
@@ -210,6 +214,22 @@ struct ContentView: View {
         let suggestedName = fileURL?.deletingPathExtension().lastPathComponent ?? "Untitled"
         Task { @MainActor in
             await PDFExporter.exportToPDF(controller: previewController, suggestedName: suggestedName)
+        }
+    }
+
+    private func triggerDocxExport() {
+        let suggestedName = fileURL?.deletingPathExtension().lastPathComponent ?? "Untitled"
+        let targetWindow = previewController.webView?.window ?? NSApp.keyWindow
+        let markdownText = document.text
+        let docURL = fileURL
+        Task { @MainActor in
+            await DocxExporter.exportToDocx(
+                markdown: markdownText,
+                documentURL: docURL,
+                suggestedName: suggestedName,
+                window: targetWindow,
+                settings: settings
+            )
         }
     }
 }
