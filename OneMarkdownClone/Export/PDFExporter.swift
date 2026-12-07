@@ -51,7 +51,11 @@ enum PDFExporter {
 
         await controller.flushRender()
 
+        let pdfFontSize = max(1, AppSettings.shared.previewFontSize - 2)
+        _ = try? await webView.evaluateJavaScript("document.body.style.fontSize = '\(pdfFontSize)px';")
         let success = await exportWebView(webView, savingTo: targetURL, showsProgressPanel: true)
+        _ = try? await webView.evaluateJavaScript("document.body.style.fontSize = '';")
+
         if !success {
             await presentExportFailureAlert(on: webView.window, targetURL: targetURL)
         }

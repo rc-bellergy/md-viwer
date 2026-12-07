@@ -68,11 +68,19 @@ private struct GeneralPreferencesTab: View {
                         }
 
                         sliderRow(
-                            title: "Font Size",
+                            title: "Editor Font Size",
                             value: $settings.fontSize,
                             range: 11...28,
                             step: 1,
                             formatted: "\(Int(settings.fontSize)) pt"
+                        )
+
+                        sliderRow(
+                            title: "Preview Font Size",
+                            value: $settings.previewFontSize,
+                            range: 11...28,
+                            step: 1,
+                            formatted: "\(Int(settings.previewFontSize)) pt"
                         )
 
                         sliderRow(

@@ -44,6 +44,7 @@ struct ContentView: View {
     @State private var showingInfoPopover = false
     @State private var lastVisibleEditorLine: (Int, Double) = (1, 0.0)
     @State private var dismissedAuthBanner = false
+    @State private var editorBridge = EditorActionBridge()
 
     private var hasUnresolvedLocalImages: Bool {
         InlineImageController.hasUnresolvedLocalImages(
@@ -84,7 +85,8 @@ struct ContentView: View {
                 text: $document.text,
                 documentURL: fileURL,
                 isCollapsed: viewMode == .previewOnly,
-                settings: settings
+                settings: settings,
+                actionBridge: editorBridge
             ) { line, progress in
                 lastVisibleEditorLine = (line, progress)
                 if viewMode != .editorOnly {
@@ -125,6 +127,7 @@ struct ContentView: View {
         }
         .background(WindowTabbingAccessor(preference: settings.windowTabbingPreference))
         .focusedValue(\.exportPDFAction, triggerPDFExport)
+        .focusedValue(\.findAction, triggerFind)
         .onChange(of: viewMode) { oldMode, newMode in
             if oldMode == .editorOnly, newMode != .editorOnly {
                 previewController.deferScrollSync(
@@ -161,6 +164,13 @@ struct ContentView: View {
                 .help("Configure Preview Theme, Table of Contents, and LaTeX")
 
                 Button {
+                    triggerFind(.showFindInterface)
+                } label: {
+                    Label("Find", systemImage: "magnifyingglass")
+                }
+                .help("Find in document (⌘F)")
+
+                Button {
                     showingInfoPopover.toggle()
                 } label: {
                     Label("Document Info", systemImage: "info.circle")
@@ -179,6 +189,17 @@ struct ContentView: View {
                 }
                 .help("Export rendered Markdown")
             }
+        }
+    }
+
+    private func triggerFind(_ action: NSTextFinder.Action) {
+        if viewMode == .previewOnly {
+            viewMode = .split
+            DispatchQueue.main.async {
+                editorBridge.performFind?(action)
+            }
+        } else {
+            editorBridge.performFind?(action)
         }
     }
 

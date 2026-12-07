@@ -84,7 +84,7 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate 
         let payload = ThemeStylePayload(
             themeCSS: theme.css,
             codeFontName: settings.fontName,
-            fontSize: settings.fontSize,
+            fontSize: settings.previewFontSize,
             lineSpacing: settings.lineSpacing,
             textInsets: settings.textInsets,
             lineWidth: settings.lineWidth

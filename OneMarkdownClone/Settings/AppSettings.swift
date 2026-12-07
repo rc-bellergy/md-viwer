@@ -69,6 +69,7 @@ final class AppSettings: ObservableObject {
     private enum Keys {
         static let fontName = "fontName"
         static let fontSize = "fontSize"
+        static let previewFontSize = "previewFontSize"
         static let lineSpacing = "lineSpacing"
         static let textInsets = "textInsets"
         static let lineWidth = "lineWidth"
@@ -93,6 +94,7 @@ final class AppSettings: ObservableObject {
 
     @AppStorage var fontName: String
     @AppStorage var fontSize: Double
+    @AppStorage var previewFontSize: Double
     @AppStorage var lineSpacing: Double
     @AppStorage var textInsets: Double
     @AppStorage var lineWidth: Double
@@ -122,6 +124,7 @@ final class AppSettings: ObservableObject {
 
         _fontName = AppStorage(wrappedValue: "Menlo", Keys.fontName, store: userDefaults)
         _fontSize = AppStorage(wrappedValue: 16, Keys.fontSize, store: userDefaults)
+        _previewFontSize = AppStorage(wrappedValue: 16, Keys.previewFontSize, store: userDefaults)
         _lineSpacing = AppStorage(wrappedValue: 2, Keys.lineSpacing, store: userDefaults)
         _textInsets = AppStorage(wrappedValue: 20, Keys.textInsets, store: userDefaults)
         _lineWidth = AppStorage(wrappedValue: 760, Keys.lineWidth, store: userDefaults)
