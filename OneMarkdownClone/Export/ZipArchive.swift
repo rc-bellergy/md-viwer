@@ -12,7 +12,7 @@ enum ZipArchiveError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidArchive:
-            return "The file is not a valid ZIP/DOCX archive."
+            return "The file is not a valid ZIP/OOXML archive."
         case .unsupportedCompressionMethod(let method):
             return "Unsupported ZIP compression method: \(method)."
         case .decompressionFailed(let name):

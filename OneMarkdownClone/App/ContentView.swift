@@ -45,6 +45,7 @@ struct ContentView: View {
     @State private var lastVisibleEditorLine: (Int, Double) = (1, 0.0)
     @State private var dismissedAuthBanner = false
     @State private var editorBridge = EditorActionBridge()
+    @State private var importedWorkbook: XlsxWorkbook?
 
     private var hasUnresolvedLocalImages: Bool {
         InlineImageController.hasUnresolvedLocalImages(
@@ -128,7 +129,23 @@ struct ContentView: View {
         .background(WindowTabbingAccessor(preference: settings.windowTabbingPreference))
         .focusedValue(\.exportPDFAction, triggerPDFExport)
         .focusedValue(\.exportDocxAction, triggerDocxExport)
+        .focusedValue(\.importExcelAction, triggerExcelImport)
         .focusedValue(\.findAction, triggerFind)
+        .sheet(item: $importedWorkbook) { workbook in
+            ExcelImportSheet(
+                workbook: workbook,
+                onCancel: {
+                    importedWorkbook = nil
+                },
+                onComplete: { markdown, destination in
+                    handleExcelImportCompletion(
+                        markdown: markdown,
+                        destination: destination,
+                        workbookFileName: workbook.fileName
+                    )
+                }
+            )
+        }
         .onChange(of: viewMode) { oldMode, newMode in
             if oldMode == .editorOnly, newMode != .editorOnly {
                 previewController.deferScrollSync(
@@ -181,6 +198,13 @@ struct ContentView: View {
                     DocumentInfoPopoverView(text: document.text, fileURL: fileURL)
                 }
 
+                Button {
+                    triggerExcelImport()
+                } label: {
+                    Label("Import Excel", systemImage: "square.and.arrow.down")
+                }
+                .help("Import Excel (.xlsx) as Markdown (⇧⌘I)")
+
                 Menu {
                     Button("Export as PDF…") {
                         triggerPDFExport()
@@ -230,6 +254,48 @@ struct ContentView: View {
                 window: targetWindow,
                 settings: settings
             )
+        }
+    }
+
+    private func triggerExcelImport() {
+        let targetWindow = previewController.webView?.window ?? NSApp.keyWindow
+        Task { @MainActor in
+            if let workbook = await ExcelImporter.pickAndParseWorkbook(window: targetWindow) {
+                importedWorkbook = workbook
+            }
+        }
+    }
+
+    private func handleExcelImportCompletion(
+        markdown: String,
+        destination: ExcelImportDestination,
+        workbookFileName: String
+    ) {
+        switch destination {
+        case .replaceCurrent:
+            document.text = markdown
+            importedWorkbook = nil
+
+        case .appendToCurrent:
+            let trimmedExisting = document.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmedExisting.isEmpty {
+                document.text = markdown
+            } else {
+                let separator = document.text.hasSuffix("\n\n") ? "" : (document.text.hasSuffix("\n") ? "\n" : "\n\n")
+                document.text += separator + markdown
+            }
+            importedWorkbook = nil
+
+        case .saveAsNewAndOpen:
+            let targetWindow = previewController.webView?.window ?? NSApp.keyWindow
+            importedWorkbook = nil
+            Task { @MainActor in
+                _ = await ExcelImporter.saveMarkdownAndOpen(
+                    markdown,
+                    suggestedName: workbookFileName,
+                    window: targetWindow
+                )
+            }
         }
     }
 }
