@@ -8,6 +8,10 @@ struct ExportDocxActionKey: FocusedValueKey {
     typealias Value = () -> Void
 }
 
+struct ImportExcelActionKey: FocusedValueKey {
+    typealias Value = () -> Void
+}
+
 struct FindActionKey: FocusedValueKey {
     typealias Value = (NSTextFinder.Action) -> Void
 }
@@ -23,6 +27,11 @@ extension FocusedValues {
         set { self[ExportDocxActionKey.self] = newValue }
     }
 
+    var importExcelAction: (() -> Void)? {
+        get { self[ImportExcelActionKey.self] }
+        set { self[ImportExcelActionKey.self] = newValue }
+    }
+
     var findAction: ((NSTextFinder.Action) -> Void)? {
         get { self[FindActionKey.self] }
         set { self[FindActionKey.self] = newValue }
@@ -32,10 +41,19 @@ extension FocusedValues {
 struct FocusedDocumentCommands: Commands {
     @FocusedValue(\.exportPDFAction) private var exportAction
     @FocusedValue(\.exportDocxAction) private var exportDocxAction
+    @FocusedValue(\.importExcelAction) private var importExcelAction
     @FocusedValue(\.findAction) private var findAction
 
     var body: some Commands {
         CommandGroup(after: .importExport) {
+            Button("Import Excel (.xlsx)…") {
+                importExcelAction?()
+            }
+            .keyboardShortcut("i", modifiers: [.command, .shift])
+            .disabled(importExcelAction == nil)
+
+            Divider()
+
             Button("Export as PDF…") {
                 exportAction?()
             }
