@@ -47,7 +47,7 @@ final class DocxTemplateManager: ObservableObject {
             let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
                 ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support", isDirectory: true)
             self.templatesDirectory = appSupport
-                .appendingPathComponent("OneMarkdownClone", isDirectory: true)
+                .appendingPathComponent("MDHub", isDirectory: true)
                 .appendingPathComponent("DocxTemplates", isDirectory: true)
         }
         self.availableTemplates = loadTemplates(in: self.templatesDirectory)

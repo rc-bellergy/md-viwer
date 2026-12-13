@@ -16,6 +16,10 @@ struct FindActionKey: FocusedValueKey {
     typealias Value = (NSTextFinder.Action) -> Void
 }
 
+struct ReloadDocumentActionKey: FocusedValueKey {
+    typealias Value = () -> Void
+}
+
 extension FocusedValues {
     var exportPDFAction: (() -> Void)? {
         get { self[ExportPDFActionKey.self] }
@@ -36,6 +40,11 @@ extension FocusedValues {
         get { self[FindActionKey.self] }
         set { self[FindActionKey.self] = newValue }
     }
+
+    var reloadDocumentAction: (() -> Void)? {
+        get { self[ReloadDocumentActionKey.self] }
+        set { self[ReloadDocumentActionKey.self] = newValue }
+    }
 }
 
 struct FocusedDocumentCommands: Commands {
@@ -43,8 +52,17 @@ struct FocusedDocumentCommands: Commands {
     @FocusedValue(\.exportDocxAction) private var exportDocxAction
     @FocusedValue(\.importExcelAction) private var importExcelAction
     @FocusedValue(\.findAction) private var findAction
+    @FocusedValue(\.reloadDocumentAction) private var reloadDocumentAction
 
     var body: some Commands {
+        CommandGroup(after: .saveItem) {
+            Button("Reload from Disk") {
+                reloadDocumentAction?()
+            }
+            .keyboardShortcut("r", modifiers: [.command])
+            .disabled(reloadDocumentAction == nil)
+        }
+
         CommandGroup(after: .importExport) {
             Button("Import Excel (.xlsx)…") {
                 importExcelAction?()

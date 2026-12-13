@@ -1,7 +1,7 @@
 import AppKit
 import WebKit
 import XCTest
-@testable import OneMarkdownClone
+@testable import MDHub
 
 final class PreviewBridgeAndSchemeTests: XCTestCase {
     private final class MockURLSchemeTask: NSObject, WKURLSchemeTask {
@@ -626,5 +626,124 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
         )
         let script = try PreviewBridge.encodeRenderScript(payload)
         XCTAssertTrue(script.contains("\"authorizationRevision\":3"))
+    }
+
+    @MainActor
+    func testCustomizeContextMenuRetargetsImageItemsAndInsertsCopyAddress() {
+        let controller = PreviewController()
+        let menu = NSMenu()
+
+        let openItem = NSMenuItem(title: "Open Image in New Window", action: nil, keyEquivalent: "")
+        openItem.identifier = NSUserInterfaceItemIdentifier("WKMenuItemIdentifierOpenImageInNewWindow")
+        let saveItem = NSMenuItem(title: "Save Image to \"Downloads\"", action: nil, keyEquivalent: "")
+        saveItem.identifier = NSUserInterfaceItemIdentifier("WKMenuItemIdentifierDownloadImage")
+        let copyItem = NSMenuItem(title: "Copy Image", action: nil, keyEquivalent: "")
+        copyItem.identifier = NSUserInterfaceItemIdentifier("WKMenuItemIdentifierCopyImage")
+
+        menu.addItem(openItem)
+        menu.addItem(saveItem)
+        menu.addItem(copyItem)
+
+        controller.customizeContextMenu(menu, at: NSPoint(x: 42, y: 84))
+
+        XCTAssertTrue(openItem.target === controller)
+        XCTAssertEqual(openItem.action, #selector(PreviewController.handleContextMenuOpenImage(_:)))
+        XCTAssertTrue(saveItem.target === controller)
+        XCTAssertEqual(saveItem.title, "Save Image As…")
+        XCTAssertEqual(saveItem.action, #selector(PreviewController.handleContextMenuSaveImage(_:)))
+        XCTAssertTrue(copyItem.target === controller)
+        XCTAssertEqual(copyItem.action, #selector(PreviewController.handleContextMenuCopyImage(_:)))
+
+        XCTAssertEqual(menu.items.count, 4)
+        let addressItem = menu.items[3]
+        XCTAssertEqual(addressItem.title, "Copy Image Address")
+        XCTAssertTrue(addressItem.target === controller)
+        XCTAssertEqual(addressItem.action, #selector(PreviewController.handleContextMenuCopyImageAddress(_:)))
+
+        // Non-image menu should remain untouched
+        let textMenu = NSMenu()
+        let plainCopy = NSMenuItem(title: "Copy", action: nil, keyEquivalent: "")
+        plainCopy.identifier = NSUserInterfaceItemIdentifier("WKMenuItemIdentifierCopy")
+        textMenu.addItem(plainCopy)
+        controller.customizeContextMenu(textMenu, at: NSPoint(x: 10, y: 10))
+        XCTAssertEqual(textMenu.items.count, 1)
+    }
+
+    @MainActor
+    func testImageContextMenuActionsForLocalAndDataURLs() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let docDir = root.appendingPathComponent("notes")
+        try FileManager.default.createDirectory(at: docDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        // 1x1 valid PNG
+        let pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        let pngData = Data(base64Encoded: pngBase64)!
+        let imageFile = docDir.appendingPathComponent("pixel.png")
+        try pngData.write(to: imageFile)
+
+        let handler = LocalImageSchemeHandler(
+            documentDirectoryProvider: { docDir },
+            authorizedFoldersProvider: { [] }
+        )
+
+        var openedURLs: [URL] = []
+        let controller = PreviewController(openExternalURL: { openedURLs.append($0) })
+        let webView = PreviewWebView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        controller.attach(webView: webView, localImageSchemeHandler: handler)
+
+        XCTAssertTrue(webView.uiDelegate === controller)
+        XCTAssertTrue(webView.contextMenuHandler === controller)
+
+        let localImageURL = URL(string: "omd-local://doc/pixel.png")!
+        await controller.openImage(url: localImageURL)
+        XCTAssertEqual(openedURLs.last?.standardizedFileURL, imageFile.standardizedFileURL)
+
+        let remoteURL = URL(string: "https://example.com/banner.png")!
+        await controller.openImage(url: remoteURL)
+        XCTAssertEqual(openedURLs.last, remoteURL)
+
+        let dataURL = URL(string: "data:image/png;base64,\(pngBase64)")!
+        await controller.openImage(url: dataURL)
+        let tempOpened = try XCTUnwrap(openedURLs.last)
+        XCTAssertTrue(tempOpened.isFileURL)
+        XCTAssertEqual(tempOpened.pathExtension, "png")
+        XCTAssertEqual(try Data(contentsOf: tempOpened), pngData)
+        try? FileManager.default.removeItem(at: tempOpened)
+
+        // Copy image address
+        controller.copyImageAddress(url: localImageURL)
+        XCTAssertEqual(NSPasteboard.general.string(forType: .string), imageFile.path)
+
+        controller.copyImageAddress(url: remoteURL)
+        XCTAssertEqual(NSPasteboard.general.string(forType: .string), remoteURL.absoluteString)
+
+        // Copy image
+        await controller.copyImage(url: localImageURL)
+        let copiedImages = NSPasteboard.general.readObjects(forClasses: [NSImage.self], options: nil) as? [NSImage]
+        XCTAssertEqual(copiedImages?.count, 1)
+
+        // WKUIDelegate createWebViewWith resolves omd-local://
+        let action = MockNavigationAction(navigationType: .other, url: localImageURL)
+        let created = controller.webView(
+            webView,
+            createWebViewWith: WKWebViewConfiguration(),
+            for: action,
+            windowFeatures: WKWindowFeatures()
+        )
+        XCTAssertNil(created)
+        XCTAssertEqual(openedURLs.last?.standardizedFileURL, imageFile.standardizedFileURL)
+    }
+
+    func testParseDataURLSupportsBase64AndPercentEncodedPayloads() {
+        let base64URL = URL(string: "data:image/png;base64,iVBORw0KGgo=")!
+        let parsedBase64 = PreviewController.parseDataURL(base64URL)
+        XCTAssertEqual(parsedBase64?.mimeType, "image/png")
+        XCTAssertEqual(parsedBase64?.data, Data(base64Encoded: "iVBORw0KGgo="))
+
+        let svgURL = URL(string: "data:image/svg+xml,%3Csvg%3E%3C/svg%3E")!
+        let parsedSVG = PreviewController.parseDataURL(svgURL)
+        XCTAssertEqual(parsedSVG?.mimeType, "image/svg+xml")
+        XCTAssertEqual(String(data: parsedSVG?.data ?? Data(), encoding: .utf8), "<svg></svg>")
     }
 }

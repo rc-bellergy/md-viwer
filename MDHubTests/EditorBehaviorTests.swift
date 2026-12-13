@@ -1,7 +1,7 @@
 import XCTest
 import AppKit
 import SwiftUI
-@testable import OneMarkdownClone
+@testable import MDHub
 
 final class EditorBehaviorTests: XCTestCase {
     private func makeTextView(text: String) -> HighlightingTextView {

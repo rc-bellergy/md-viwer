@@ -36,10 +36,10 @@ struct MarkdownPreviewView: NSViewRepresentable {
         )
         configuration.setURLSchemeHandler(schemeHandler, forURLScheme: LocalImageSchemeHandler.scheme)
 
-        let webView = WKWebView(frame: .zero, configuration: configuration)
+        let webView = PreviewWebView(frame: .zero, configuration: configuration)
         webView.underPageBackgroundColor = .clear
 
-        controller.attach(webView: webView)
+        controller.attach(webView: webView, localImageSchemeHandler: schemeHandler)
         controller.loadShellIfNeeded()
         syncControllerState(coordinator: coordinator, force: true)
         return webView
@@ -115,5 +115,16 @@ struct MarkdownPreviewView: NSViewRepresentable {
         let documentDirectory: URL?
         let authorizedFolders: [URL]
         let authorizationRevision: Int
+    }
+}
+
+final class PreviewWebView: WKWebView {
+    weak var contextMenuHandler: PreviewController?
+
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        super.willOpenMenu(menu, with: event)
+        let pointInView = convert(event.locationInWindow, from: nil)
+        let cssY = isFlipped ? pointInView.y : (bounds.height - pointInView.y)
+        contextMenuHandler?.customizeContextMenu(menu, at: NSPoint(x: pointInView.x, y: cssY))
     }
 }

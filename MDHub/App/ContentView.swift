@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 enum ViewMode: String, CaseIterable, Identifiable {
     case split
@@ -46,6 +47,8 @@ struct ContentView: View {
     @State private var dismissedAuthBanner = false
     @State private var editorBridge = EditorActionBridge()
     @State private var importedWorkbook: XlsxWorkbook?
+    @State private var showingReloadConfirmation = false
+    @State private var reloadErrorMessage: String?
 
     private var hasUnresolvedLocalImages: Bool {
         InlineImageController.hasUnresolvedLocalImages(
@@ -131,6 +134,29 @@ struct ContentView: View {
         .focusedValue(\.exportDocxAction, triggerDocxExport)
         .focusedValue(\.importExcelAction, triggerExcelImport)
         .focusedValue(\.findAction, triggerFind)
+        .focusedValue(\.reloadDocumentAction, fileURL == nil ? nil : triggerReload)
+        .confirmationDialog(
+            "Reload from Disk?",
+            isPresented: $showingReloadConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Reload", role: .destructive) {
+                if let fileURL {
+                    performReload(fileURL: fileURL)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("You have unsaved changes in this document. Reloading will discard them and load the file from disk.")
+        }
+        .alert("Unable to Reload File", isPresented: Binding(
+            get: { reloadErrorMessage != nil },
+            set: { if !$0 { reloadErrorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(reloadErrorMessage ?? "")
+        }
         .sheet(item: $importedWorkbook) { workbook in
             ExcelImportSheet(
                 workbook: workbook,
@@ -199,6 +225,14 @@ struct ContentView: View {
                 }
 
                 Button {
+                    triggerReload()
+                } label: {
+                    Label("Reload", systemImage: "arrow.clockwise")
+                }
+                .help("Reload file from disk (⌘R)")
+                .disabled(fileURL == nil)
+
+                Button {
                     triggerExcelImport()
                 } label: {
                     Label("Import Excel", systemImage: "square.and.arrow.down")
@@ -217,6 +251,34 @@ struct ContentView: View {
                 }
                 .help("Export rendered Markdown")
             }
+        }
+    }
+
+    private func triggerReload() {
+        guard let fileURL else { return }
+        if let nsDocument = NSDocumentController.shared.document(for: fileURL),
+           nsDocument.isDocumentEdited {
+            showingReloadConfirmation = true
+            return
+        }
+        performReload(fileURL: fileURL)
+    }
+
+    private func performReload(fileURL: URL) {
+        do {
+            if let nsDocument = NSDocumentController.shared.document(for: fileURL) {
+                let typeName = nsDocument.fileType ?? UTType.markdownText.identifier
+                try nsDocument.revert(toContentsOf: fileURL, ofType: typeName)
+            } else {
+                document.text = try MarkdownDocument.loadText(from: fileURL)
+            }
+            DispatchQueue.main.async {
+                if viewMode != .editorOnly {
+                    previewController.scheduleRender(markdown: document.text, settings: settings)
+                }
+            }
+        } catch {
+            reloadErrorMessage = error.localizedDescription
         }
     }
 

@@ -1,5 +1,5 @@
 import XCTest
-@testable import OneMarkdownClone
+@testable import MDHub
 
 final class AppSettingsAndThemeTests: XCTestCase {
     func testDefaultSettingsMatchReferenceSpec() {

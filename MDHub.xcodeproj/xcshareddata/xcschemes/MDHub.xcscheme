@@ -15,9 +15,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "7E915A13C46473A52AC98F71"
-               BuildableName = "OneMarkdownClone.app"
-               BlueprintName = "OneMarkdownClone"
-               ReferencedContainer = "container:OneMarkdownClone.xcodeproj">
+               BuildableName = "MDHub.app"
+               BlueprintName = "MDHub"
+               ReferencedContainer = "container:MDHub.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
          <BuildActionEntry
@@ -29,9 +29,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "294E5B67578BC09333F7C3E4"
-               BuildableName = "OneMarkdownCloneTests.xctest"
-               BlueprintName = "OneMarkdownCloneTests"
-               ReferencedContainer = "container:OneMarkdownClone.xcodeproj">
+               BuildableName = "MDHubTests.xctest"
+               BlueprintName = "MDHubTests"
+               ReferencedContainer = "container:MDHub.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -49,9 +49,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "294E5B67578BC09333F7C3E4"
-               BuildableName = "OneMarkdownCloneTests.xctest"
-               BlueprintName = "OneMarkdownCloneTests"
-               ReferencedContainer = "container:OneMarkdownClone.xcodeproj">
+               BuildableName = "MDHubTests.xctest"
+               BlueprintName = "MDHubTests"
+               ReferencedContainer = "container:MDHub.xcodeproj">
             </BuildableReference>
          </TestableReference>
       </Testables>
@@ -71,9 +71,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "7E915A13C46473A52AC98F71"
-            BuildableName = "OneMarkdownClone.app"
-            BlueprintName = "OneMarkdownClone"
-            ReferencedContainer = "container:OneMarkdownClone.xcodeproj">
+            BuildableName = "MDHub.app"
+            BlueprintName = "MDHub"
+            ReferencedContainer = "container:MDHub.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -88,9 +88,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "7E915A13C46473A52AC98F71"
-            BuildableName = "OneMarkdownClone.app"
-            BlueprintName = "OneMarkdownClone"
-            ReferencedContainer = "container:OneMarkdownClone.xcodeproj">
+            BuildableName = "MDHub.app"
+            BlueprintName = "MDHub"
+            ReferencedContainer = "container:MDHub.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

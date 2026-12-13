@@ -9,7 +9,7 @@
 /* Begin PBXBuildFile section */
 		24D5C462CA605C69BA43A3B5 /* UTType+Markdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AA6A9D47361328094859E0B /* UTType+Markdown.swift */; };
 		2B8195F9541D622DABD446CF /* MarkdownDocumentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE934C59853F64672DEF8C34 /* MarkdownDocumentTests.swift */; };
-		385678187B3EDF52DA4B5996 /* OneMarkdownCloneApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF1E9FC25C5BD43DEDAA2D39 /* OneMarkdownCloneApp.swift */; };
+		385678187B3EDF52DA4B5996 /* MDHubApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF1E9FC25C5BD43DEDAA2D39 /* MDHubApp.swift */; };
 		565EEBC2A62EE407D947B1F3 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CF1D776E21B9949DD900746 /* ContentView.swift */; };
 		A1B2C3D4E5F60718293A4B5C /* AppSettingsAndThemeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6E5D4C3B2A10987654321FE /* AppSettingsAndThemeTests.swift */; };
 		B20000000000000000000001 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000001 /* AppSettings.swift */; };
@@ -61,16 +61,16 @@
 			containerPortal = 15236D6AB0B8FB47556C5288 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 7E915A13C46473A52AC98F71;
-			remoteInfo = OneMarkdownClone;
+			remoteInfo = MDHub;
 		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		06AD3FC1C831D602F431E3FF /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		2C16A9567BF1BA03379542C1 /* OneMarkdownClone.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = OneMarkdownClone.entitlements; sourceTree = "<group>"; };
+		2C16A9567BF1BA03379542C1 /* MDHub.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MDHub.entitlements; sourceTree = "<group>"; };
 		4AA6A9D47361328094859E0B /* UTType+Markdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UTType+Markdown.swift"; sourceTree = "<group>"; };
 		4CF1D776E21B9949DD900746 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
-		660BFA1BA09F9E248313B5AA /* OneMarkdownClone.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OneMarkdownClone.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		660BFA1BA09F9E248313B5AA /* MDHub.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MDHub.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		8E193C894EC56AFA02351A41 /* MarkdownDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownDocument.swift; sourceTree = "<group>"; };
 		B10000000000000000000001 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
 		B10000000000000000000002 /* ThemeManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeManager.swift; sourceTree = "<group>"; };
@@ -84,7 +84,7 @@
 		C10000000000000000000003 /* HighlightingTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HighlightingTextView.swift; sourceTree = "<group>"; };
 		C10000000000000000000004 /* MarkdownEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownEditorView.swift; sourceTree = "<group>"; };
 		C10000000000000000000005 /* EditorBehaviorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorBehaviorTests.swift; sourceTree = "<group>"; };
-		C7B5A94D1C2D2E199156BD3B /* OneMarkdownCloneTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = OneMarkdownCloneTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		C7B5A94D1C2D2E199156BD3B /* MDHubTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MDHubTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		D10000000000000000000001 /* InlineImageController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InlineImageController.swift; sourceTree = "<group>"; };
 		D10000000000000000000002 /* InlineImageControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InlineImageControllerTests.swift; sourceTree = "<group>"; };
 		E10000000000000000000001 /* PreviewBridgeAndSchemeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewBridgeAndSchemeTests.swift; sourceTree = "<group>"; };
@@ -115,7 +115,7 @@
 		F1000000000000000000000F /* ExcelImportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExcelImportSheet.swift; sourceTree = "<group>"; };
 		F10000000000000000000010 /* ExcelImporterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExcelImporterTests.swift; sourceTree = "<group>"; };
 		F6E5D4C3B2A10987654321FE /* AppSettingsAndThemeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettingsAndThemeTests.swift; sourceTree = "<group>"; };
-		FF1E9FC25C5BD43DEDAA2D39 /* OneMarkdownCloneApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OneMarkdownCloneApp.swift; sourceTree = "<group>"; };
+		FF1E9FC25C5BD43DEDAA2D39 /* MDHubApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MDHubApp.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -150,7 +150,7 @@
 		19577C5B4798EA6009B2A276 /* App */ = {
 			isa = PBXGroup;
 			children = (
-				FF1E9FC25C5BD43DEDAA2D39 /* OneMarkdownCloneApp.swift */,
+				FF1E9FC25C5BD43DEDAA2D39 /* MDHubApp.swift */,
 				4CF1D776E21B9949DD900746 /* ContentView.swift */,
 				F10000000000000000000003 /* FocusedDocumentCommands.swift */,
 				F10000000000000000000004 /* WindowTabbingConfigurator.swift */,
@@ -182,11 +182,11 @@
 			path = Import;
 			sourceTree = "<group>";
 		};
-		1FC0C977CA99AA1F7C078095 /* OneMarkdownClone */ = {
+		1FC0C977CA99AA1F7C078095 /* MDHub */ = {
 			isa = PBXGroup;
 			children = (
 				06AD3FC1C831D602F431E3FF /* Info.plist */,
-				2C16A9567BF1BA03379542C1 /* OneMarkdownClone.entitlements */,
+				2C16A9567BF1BA03379542C1 /* MDHub.entitlements */,
 				19577C5B4798EA6009B2A276 /* App */,
 				7C2C078522F7E367DFF1B43B /* Document */,
 				80333D1AF343EE298D9C4AA9 /* Editor */,
@@ -196,19 +196,19 @@
 				94795E039B12AEC6D4EED6C0 /* Settings */,
 				97B07F43794761DE342FB55C /* Resources */,
 			);
-			path = OneMarkdownClone;
+			path = MDHub;
 			sourceTree = "<group>";
 		};
 		5151B46607EBC8890D8DFCC2 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				660BFA1BA09F9E248313B5AA /* OneMarkdownClone.app */,
-				C7B5A94D1C2D2E199156BD3B /* OneMarkdownCloneTests.xctest */,
+				660BFA1BA09F9E248313B5AA /* MDHub.app */,
+				C7B5A94D1C2D2E199156BD3B /* MDHubTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
 		};
-		6C2A77778BF20E2C274D5721 /* OneMarkdownCloneTests */ = {
+		6C2A77778BF20E2C274D5721 /* MDHubTests */ = {
 			isa = PBXGroup;
 			children = (
 				EE934C59853F64672DEF8C34 /* MarkdownDocumentTests.swift */,
@@ -220,7 +220,7 @@
 				F1000000000000000000000B /* DocxExporterTests.swift */,
 				F10000000000000000000010 /* ExcelImporterTests.swift */,
 			);
-			path = OneMarkdownCloneTests;
+			path = MDHubTests;
 			sourceTree = "<group>";
 		};
 		7C2C078522F7E367DFF1B43B /* Document */ = {
@@ -280,8 +280,8 @@
 		ADCF10F76EBF2A74473E9DC4 = {
 			isa = PBXGroup;
 			children = (
-				1FC0C977CA99AA1F7C078095 /* OneMarkdownClone */,
-				6C2A77778BF20E2C274D5721 /* OneMarkdownCloneTests */,
+				1FC0C977CA99AA1F7C078095 /* MDHub */,
+				6C2A77778BF20E2C274D5721 /* MDHubTests */,
 				5151B46607EBC8890D8DFCC2 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -299,9 +299,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		294E5B67578BC09333F7C3E4 /* OneMarkdownCloneTests */ = {
+		294E5B67578BC09333F7C3E4 /* MDHubTests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 6137A6F58D979B3DA500C290 /* Build configuration list for PBXNativeTarget "OneMarkdownCloneTests" */;
+			buildConfigurationList = 6137A6F58D979B3DA500C290 /* Build configuration list for PBXNativeTarget "MDHubTests" */;
 			buildPhases = (
 				B6F43314D0693B2B792DAE17 /* Sources */,
 				F115AF690239BFBFCB7B4DE6 /* Frameworks */,
@@ -312,14 +312,14 @@
 			dependencies = (
 				AC56FEA34320AF0CEBFE18E6 /* PBXTargetDependency */,
 			);
-			name = OneMarkdownCloneTests;
-			productName = OneMarkdownCloneTests;
-			productReference = C7B5A94D1C2D2E199156BD3B /* OneMarkdownCloneTests.xctest */;
+			name = MDHubTests;
+			productName = MDHubTests;
+			productReference = C7B5A94D1C2D2E199156BD3B /* MDHubTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
-		7E915A13C46473A52AC98F71 /* OneMarkdownClone */ = {
+		7E915A13C46473A52AC98F71 /* MDHub */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 32995943DE67267A65D32CA9 /* Build configuration list for PBXNativeTarget "OneMarkdownClone" */;
+			buildConfigurationList = 32995943DE67267A65D32CA9 /* Build configuration list for PBXNativeTarget "MDHub" */;
 			buildPhases = (
 				8682261519D15BD64A9E5D31 /* Sources */,
 				F001BC2AF9EB5498B3360756 /* Frameworks */,
@@ -329,9 +329,9 @@
 			);
 			dependencies = (
 			);
-			name = OneMarkdownClone;
-			productName = OneMarkdownClone;
-			productReference = 660BFA1BA09F9E248313B5AA /* OneMarkdownClone.app */;
+			name = MDHub;
+			productName = MDHub;
+			productReference = 660BFA1BA09F9E248313B5AA /* MDHub.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -353,7 +353,7 @@
 					};
 				};
 			};
-			buildConfigurationList = 12D04D787E90C9B967248BFD /* Build configuration list for PBXProject "OneMarkdownClone" */;
+			buildConfigurationList = 12D04D787E90C9B967248BFD /* Build configuration list for PBXProject "MDHub" */;
 			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
@@ -366,8 +366,8 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				7E915A13C46473A52AC98F71 /* OneMarkdownClone */,
-				294E5B67578BC09333F7C3E4 /* OneMarkdownCloneTests */,
+				7E915A13C46473A52AC98F71 /* MDHub */,
+				294E5B67578BC09333F7C3E4 /* MDHubTests */,
 			);
 		};
 /* End PBXProject section */
@@ -402,7 +402,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				385678187B3EDF52DA4B5996 /* OneMarkdownCloneApp.swift in Sources */,
+				385678187B3EDF52DA4B5996 /* MDHubApp.swift in Sources */,
 				565EEBC2A62EE407D947B1F3 /* ContentView.swift in Sources */,
 				24D5C462CA605C69BA43A3B5 /* UTType+Markdown.swift in Sources */,
 				EA7349E99FD707E86D7B1868 /* MarkdownDocument.swift in Sources */,
@@ -455,7 +455,7 @@
 /* Begin PBXTargetDependency section */
 		AC56FEA34320AF0CEBFE18E6 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = 7E915A13C46473A52AC98F71 /* OneMarkdownClone */;
+			target = 7E915A13C46473A52AC98F71 /* MDHub */;
 			targetProxy = 11809352A555BC659DD7F622 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
@@ -465,7 +465,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = OneMarkdownClone/OneMarkdownClone.entitlements;
+				CODE_SIGN_ENTITLEMENTS = MDHub/MDHub.entitlements;
 				CODE_SIGN_IDENTITY = "-";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
@@ -474,13 +474,13 @@
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = OneMarkdownClone/Info.plist;
+				INFOPLIST_FILE = MDHub/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.onemarkdownclone.OneMarkdownClone;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mdhub.MDHub;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 			};
@@ -490,7 +490,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = OneMarkdownClone/OneMarkdownClone.entitlements;
+				CODE_SIGN_ENTITLEMENTS = MDHub/MDHub.entitlements;
 				CODE_SIGN_IDENTITY = "-";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
@@ -499,13 +499,13 @@
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = OneMarkdownClone/Info.plist;
+				INFOPLIST_FILE = MDHub/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.onemarkdownclone.OneMarkdownClone;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mdhub.MDHub;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 			};
@@ -583,9 +583,9 @@
 					"@loader_path/../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.onemarkdownclone.OneMarkdownCloneTests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mdhub.MDHubTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/OneMarkdownClone.app/Contents/MacOS/OneMarkdownClone";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MDHub.app/Contents/MacOS/MDHub";
 			};
 			name = Release;
 		};
@@ -604,16 +604,16 @@
 					"@loader_path/../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.onemarkdownclone.OneMarkdownCloneTests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mdhub.MDHubTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/OneMarkdownClone.app/Contents/MacOS/OneMarkdownClone";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MDHub.app/Contents/MacOS/MDHub";
 			};
 			name = Debug;
 		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		12D04D787E90C9B967248BFD /* Build configuration list for PBXProject "OneMarkdownClone" */ = {
+		12D04D787E90C9B967248BFD /* Build configuration list for PBXProject "MDHub" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				877A6BA951A2EA0025A2ABE8 /* Debug */,
@@ -622,7 +622,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		32995943DE67267A65D32CA9 /* Build configuration list for PBXNativeTarget "OneMarkdownClone" */ = {
+		32995943DE67267A65D32CA9 /* Build configuration list for PBXNativeTarget "MDHub" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				3CF6A4F2E05B3AAE7E2CBFEE /* Debug */,
@@ -631,7 +631,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		6137A6F58D979B3DA500C290 /* Build configuration list for PBXNativeTarget "OneMarkdownCloneTests" */ = {
+		6137A6F58D979B3DA500C290 /* Build configuration list for PBXNativeTarget "MDHubTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				E2657B9FA91DD4A55652006F /* Debug */,

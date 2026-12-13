@@ -1,5 +1,5 @@
 import XCTest
-@testable import OneMarkdownClone
+@testable import MDHub
 
 final class ExcelImporterTests: XCTestCase {
     // MARK: - Helpers to build realistic in-memory .xlsx archives

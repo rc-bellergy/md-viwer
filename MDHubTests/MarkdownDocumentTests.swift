@@ -1,6 +1,6 @@
 import XCTest
 import UniformTypeIdentifiers
-@testable import OneMarkdownClone
+@testable import MDHub
 
 final class MarkdownDocumentTests: XCTestCase {
     func testMarkdownUTTypeConformsToPlainText() {
@@ -26,5 +26,25 @@ final class MarkdownDocumentTests: XCTestCase {
             let cocoaError = error as? CocoaError
             XCTAssertEqual(cocoaError?.code, .fileReadCorruptFile)
         }
+    }
+
+    func testLoadTextReadsUpdatedMarkdownFileFromDisk() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("MDHubTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let fileURL = tempDir.appendingPathComponent("sample.md")
+        try "# Initial\n\nFirst version.".write(to: fileURL, atomically: true, encoding: .utf8)
+        XCTAssertEqual(try MarkdownDocument.loadText(from: fileURL), "# Initial\n\nFirst version.")
+
+        try "# Updated\n\nSecond version with **bold**.".write(to: fileURL, atomically: true, encoding: .utf8)
+        XCTAssertEqual(try MarkdownDocument.loadText(from: fileURL), "# Updated\n\nSecond version with **bold**.")
+    }
+
+    func testLoadTextThrowsForMissingFile() {
+        let missingURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("nonexistent-\(UUID().uuidString).md")
+        XCTAssertThrowsError(try MarkdownDocument.loadText(from: missingURL))
     }
 }
