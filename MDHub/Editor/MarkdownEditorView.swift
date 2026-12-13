@@ -3,6 +3,7 @@ import SwiftUI
 
 final class EditorActionBridge {
     var performFind: ((NSTextFinder.Action) -> Void)?
+    var scrollToLine: ((Int) -> Void)?
 }
 
 struct MarkdownEditorView: NSViewRepresentable {
@@ -75,6 +76,9 @@ struct MarkdownEditorView: NSViewRepresentable {
         actionBridge?.performFind = { [weak textView] action in
             textView?.triggerFindPanelAction(action)
         }
+        actionBridge?.scrollToLine = { [weak textView] line in
+            textView?.scrollToLine(line)
+        }
         applySettingsAndText(to: textView, in: scrollView, coordinator: coordinator, forceHighlight: true)
         return scrollView
     }
@@ -82,6 +86,12 @@ struct MarkdownEditorView: NSViewRepresentable {
     func updateConfiguredScrollView(_ scrollView: NSScrollView, coordinator: Coordinator) {
         coordinator.parent = self
         guard let textView = scrollView.documentView as? HighlightingTextView else { return }
+        actionBridge?.performFind = { [weak textView] action in
+            textView?.triggerFindPanelAction(action)
+        }
+        actionBridge?.scrollToLine = { [weak textView] line in
+            textView?.scrollToLine(line)
+        }
         applySettingsAndText(to: textView, in: scrollView, coordinator: coordinator, forceHighlight: false)
     }
 

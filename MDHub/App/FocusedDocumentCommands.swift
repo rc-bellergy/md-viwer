@@ -20,6 +20,10 @@ struct ReloadDocumentActionKey: FocusedValueKey {
     typealias Value = () -> Void
 }
 
+struct ToggleSidebarActionKey: FocusedValueKey {
+    typealias Value = () -> Void
+}
+
 extension FocusedValues {
     var exportPDFAction: (() -> Void)? {
         get { self[ExportPDFActionKey.self] }
@@ -45,6 +49,11 @@ extension FocusedValues {
         get { self[ReloadDocumentActionKey.self] }
         set { self[ReloadDocumentActionKey.self] = newValue }
     }
+
+    var toggleSidebarAction: (() -> Void)? {
+        get { self[ToggleSidebarActionKey.self] }
+        set { self[ToggleSidebarActionKey.self] = newValue }
+    }
 }
 
 struct FocusedDocumentCommands: Commands {
@@ -53,6 +62,7 @@ struct FocusedDocumentCommands: Commands {
     @FocusedValue(\.importExcelAction) private var importExcelAction
     @FocusedValue(\.findAction) private var findAction
     @FocusedValue(\.reloadDocumentAction) private var reloadDocumentAction
+    @FocusedValue(\.toggleSidebarAction) private var toggleSidebarAction
 
     var body: some Commands {
         CommandGroup(after: .saveItem) {
@@ -116,6 +126,14 @@ struct FocusedDocumentCommands: Commands {
             }
             .keyboardShortcut("e", modifiers: [.command])
             .disabled(findAction == nil)
+        }
+
+        CommandGroup(after: .toolbar) {
+            Button("Toggle Sidebar") {
+                toggleSidebarAction?()
+            }
+            .keyboardShortcut("s", modifiers: [.control, .command])
+            .disabled(toggleSidebarAction == nil)
         }
     }
 }

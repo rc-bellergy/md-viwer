@@ -320,4 +320,58 @@ final class HighlightingTextView: NSTextView {
         }
         return editorFont.pointSize * 1.3 + editorLineSpacing
     }
+
+    func scrollToLine(_ line: Int) {
+        let nsString = string as NSString
+        guard nsString.length > 0 else {
+            setSelectedRange(NSRange(location: 0, length: 0))
+            enclosingScrollView?.contentView.scroll(to: .zero)
+            enclosingScrollView?.reflectScrolledClipView(enclosingScrollView!.contentView)
+            return
+        }
+
+        let targetLine = max(1, line)
+        var currentLine = 1
+        var targetIndex = 0
+        while currentLine < targetLine && targetIndex < nsString.length {
+            let lineRange = nsString.lineRange(for: NSRange(location: targetIndex, length: 0))
+            let nextIndex = NSMaxRange(lineRange)
+            if nextIndex <= targetIndex || nextIndex >= nsString.length {
+                targetIndex = min(lineRange.location, nsString.length)
+                break
+            }
+            targetIndex = nextIndex
+            currentLine += 1
+        }
+
+        let clampedLocation = min(max(0, targetIndex), nsString.length)
+        setSelectedRange(NSRange(location: clampedLocation, length: 0))
+
+        guard let layoutManager, let textContainer else {
+            scrollRangeToVisible(NSRange(location: clampedLocation, length: 0))
+            return
+        }
+
+        layoutManager.ensureLayout(for: textContainer)
+        let glyphIndex: Int
+        if clampedLocation < nsString.length {
+            glyphIndex = layoutManager.glyphIndexForCharacter(at: clampedLocation)
+        } else {
+            glyphIndex = max(0, layoutManager.numberOfGlyphs - 1)
+        }
+
+        let lineRect = layoutManager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: nil)
+        let targetY = max(0, lineRect.minY + textContainerOrigin.y - textContainerInset.height)
+
+        if let scrollView = enclosingScrollView {
+            let clipView = scrollView.contentView
+            let maxY = max(0, frame.height - clipView.bounds.height)
+            let clampedY = min(targetY, maxY)
+            clipView.scroll(to: NSPoint(x: clipView.bounds.origin.x, y: clampedY))
+            scrollView.reflectScrolledClipView(clipView)
+        } else {
+            scrollRangeToVisible(NSRange(location: clampedLocation, length: 0))
+        }
+        needsDisplay = true
+    }
 }

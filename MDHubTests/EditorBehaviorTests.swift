@@ -307,4 +307,40 @@ final class EditorBehaviorTests: XCTestCase {
         bridge.performFind?(.showFindInterface)
         XCTAssertTrue(scrollView.isFindBarVisible)
     }
+
+    func testScrollToLineMovesSelectionAndScrollsWithoutCrashing() {
+        var text = (1...50).map { "Line \($0)" }.joined(separator: "\n")
+        let binding = Binding(get: { text }, set: { text = $0 })
+        let settings = AppSettings.shared
+        let bridge = EditorActionBridge()
+
+        let editorView = MarkdownEditorView(
+            text: binding,
+            documentURL: nil,
+            isCollapsed: false,
+            settings: settings,
+            actionBridge: bridge
+        )
+        let coordinator = editorView.makeCoordinator()
+        let scrollView = editorView.makeConfiguredScrollView(coordinator: coordinator)
+        scrollView.frame = NSRect(x: 0, y: 0, width: 500, height: 200)
+        let textView = scrollView.documentView as! HighlightingTextView
+        textView.frame = NSRect(x: 0, y: 0, width: 500, height: 200)
+        scrollView.layoutSubtreeIfNeeded()
+
+        XCTAssertNotNil(bridge.scrollToLine)
+        bridge.scrollToLine?(30)
+        scrollView.layoutSubtreeIfNeeded()
+
+        XCTAssertGreaterThan(scrollView.contentView.bounds.origin.y, 0)
+        let selectedLocation = textView.selectedRange().location
+        let expectedRange = (text as NSString).range(of: "Line 30")
+        XCTAssertEqual(selectedLocation, expectedRange.location)
+
+        // Out-of-bounds and empty text should clamp safely without crashing
+        textView.scrollToLine(999)
+        textView.string = ""
+        textView.scrollToLine(1)
+        textView.scrollToLine(0)
+    }
 }
