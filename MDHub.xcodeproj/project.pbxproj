@@ -53,6 +53,9 @@
 		F2000000000000000000000E /* ExcelImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000E /* ExcelImporter.swift */; };
 		F2000000000000000000000F /* ExcelImportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000F /* ExcelImportSheet.swift */; };
 		F20000000000000000000010 /* ExcelImporterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000010 /* ExcelImporterTests.swift */; };
+		F20000000000000000000011 /* TOCHeadingExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000011 /* TOCHeadingExtractor.swift */; };
+		F20000000000000000000012 /* TOCHeadingExtractorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000012 /* TOCHeadingExtractorTests.swift */; };
+		F20000000000000000000013 /* SidebarTOCView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000013 /* SidebarTOCView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -114,6 +117,9 @@
 		F1000000000000000000000E /* ExcelImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExcelImporter.swift; sourceTree = "<group>"; };
 		F1000000000000000000000F /* ExcelImportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExcelImportSheet.swift; sourceTree = "<group>"; };
 		F10000000000000000000010 /* ExcelImporterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExcelImporterTests.swift; sourceTree = "<group>"; };
+		F10000000000000000000011 /* TOCHeadingExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TOCHeadingExtractor.swift; sourceTree = "<group>"; };
+		F10000000000000000000012 /* TOCHeadingExtractorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TOCHeadingExtractorTests.swift; sourceTree = "<group>"; };
+		F10000000000000000000013 /* SidebarTOCView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarTOCView.swift; sourceTree = "<group>"; };
 		F6E5D4C3B2A10987654321FE /* AppSettingsAndThemeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettingsAndThemeTests.swift; sourceTree = "<group>"; };
 		FF1E9FC25C5BD43DEDAA2D39 /* MDHubApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MDHubApp.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -154,6 +160,7 @@
 				4CF1D776E21B9949DD900746 /* ContentView.swift */,
 				F10000000000000000000003 /* FocusedDocumentCommands.swift */,
 				F10000000000000000000004 /* WindowTabbingConfigurator.swift */,
+				F10000000000000000000013 /* SidebarTOCView.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -219,6 +226,7 @@
 				F10000000000000000000001 /* PDFExporterAndWorkspaceTests.swift */,
 				F1000000000000000000000B /* DocxExporterTests.swift */,
 				F10000000000000000000010 /* ExcelImporterTests.swift */,
+				F10000000000000000000012 /* TOCHeadingExtractorTests.swift */,
 			);
 			path = MDHubTests;
 			sourceTree = "<group>";
@@ -228,6 +236,7 @@
 			children = (
 				4AA6A9D47361328094859E0B /* UTType+Markdown.swift */,
 				8E193C894EC56AFA02351A41 /* MarkdownDocument.swift */,
+				F10000000000000000000011 /* TOCHeadingExtractor.swift */,
 			);
 			path = Document;
 			sourceTree = "<group>";
@@ -432,6 +441,8 @@
 				F2000000000000000000000D /* ExcelMarkdownConverter.swift in Sources */,
 				F2000000000000000000000E /* ExcelImporter.swift in Sources */,
 				F2000000000000000000000F /* ExcelImportSheet.swift in Sources */,
+				F20000000000000000000011 /* TOCHeadingExtractor.swift in Sources */,
+				F20000000000000000000013 /* SidebarTOCView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -447,6 +458,7 @@
 				F20000000000000000000001 /* PDFExporterAndWorkspaceTests.swift in Sources */,
 				F2000000000000000000000B /* DocxExporterTests.swift in Sources */,
 				F20000000000000000000010 /* ExcelImporterTests.swift in Sources */,
+				F20000000000000000000012 /* TOCHeadingExtractorTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

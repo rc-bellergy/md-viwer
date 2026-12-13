@@ -42,6 +42,7 @@ struct ContentView: View {
     @StateObject private var previewController = PreviewController()
 
     @State private var viewMode: ViewMode = .split
+    @State private var isSidebarVisible = false
     @State private var showingInfoPopover = false
     @State private var lastVisibleEditorLine: (Int, Double) = (1, 0.0)
     @State private var dismissedAuthBanner = false
@@ -56,6 +57,14 @@ struct ContentView: View {
             documentDirectory: fileURL?.deletingLastPathComponent(),
             authorizedFolders: settings.authorizedFolders
         )
+    }
+
+    private var tocHeadings: [TOCHeading] {
+        TOCHeadingExtractor.extractHeadings(from: document.text)
+    }
+
+    private var activeHeadingID: String? {
+        TOCHeadingExtractor.activeHeadingID(in: tocHeadings, visibleLine: lastVisibleEditorLine.0)
     }
 
     var body: some View {
@@ -85,6 +94,15 @@ struct ContentView: View {
             }
 
             HSplitView {
+            if isSidebarVisible {
+                SidebarTOCView(
+                    headings: tocHeadings,
+                    activeHeadingID: activeHeadingID,
+                    onSelectHeading: jumpToHeading
+                )
+                .frame(minWidth: 180, idealWidth: 230, maxWidth: 340, maxHeight: .infinity)
+            }
+
             MarkdownEditorView(
                 text: $document.text,
                 documentURL: fileURL,
@@ -135,6 +153,7 @@ struct ContentView: View {
         .focusedValue(\.importExcelAction, triggerExcelImport)
         .focusedValue(\.findAction, triggerFind)
         .focusedValue(\.reloadDocumentAction, fileURL == nil ? nil : triggerReload)
+        .focusedValue(\.toggleSidebarAction, toggleSidebar)
         .confirmationDialog(
             "Reload from Disk?",
             isPresented: $showingReloadConfirmation,
@@ -181,6 +200,15 @@ struct ContentView: View {
             }
         }
         .toolbar {
+            ToolbarItem(placement: .navigation) {
+                Button {
+                    toggleSidebar()
+                } label: {
+                    Label("Toggle Sidebar", systemImage: "sidebar.left")
+                }
+                .help("Show or hide Table of Contents sidebar (⌃⌘S)")
+            }
+
             ToolbarItemGroup(placement: .primaryAction) {
                 Menu {
                     Picker("View Mode", selection: $viewMode) {
@@ -251,6 +279,22 @@ struct ContentView: View {
                 }
                 .help("Export rendered Markdown")
             }
+        }
+    }
+
+    private func toggleSidebar() {
+        withAnimation(.easeInOut(duration: 0.18)) {
+            isSidebarVisible.toggle()
+        }
+    }
+
+    private func jumpToHeading(_ heading: TOCHeading) {
+        lastVisibleEditorLine = (heading.line, 0.0)
+        if viewMode != .previewOnly {
+            editorBridge.scrollToLine?(heading.line)
+        }
+        if viewMode != .editorOnly {
+            previewController.syncScroll(line: heading.line, progress: 0.0)
         }
     }
 
