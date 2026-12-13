@@ -1,7 +1,7 @@
 import XCTest
 import AppKit
 import SwiftUI
-@testable import OneMarkdownClone
+@testable import MDHub
 
 final class InlineImageControllerTests: XCTestCase {
     private func createTinyPNG(at url: URL) throws {

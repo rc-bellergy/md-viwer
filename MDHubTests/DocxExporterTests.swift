@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import OneMarkdownClone
+@testable import MDHub
 
 final class DocxExporterTests: XCTestCase {
     private var tempDirectory: URL!
@@ -21,7 +21,7 @@ final class DocxExporterTests: XCTestCase {
         var archive = ZipArchive()
         let xmlData = Data("<root><item>Hello 世界</item></root>".utf8)
         let smallData = Data("abc".utf8)
-        let repeatedData = Data(String(repeating: "OneMarkdownClone-", count: 100).utf8)
+        let repeatedData = Data(String(repeating: "MDHub-", count: 100).utf8)
 
         archive.setData(xmlData, for: "word/document.xml", compress: true)
         archive.setData(smallData, for: "word/small.txt", compress: false)

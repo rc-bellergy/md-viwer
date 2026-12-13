@@ -7,7 +7,7 @@ struct MarkdownDocument: FileDocument {
     }
 
     static let defaultTemplate: String = """
-    # Welcome to OneMarkdownClone
+    # Welcome to MDHub
 
     Write **Markdown** here and preview it live on the right.
 
@@ -49,5 +49,32 @@ struct MarkdownDocument: FileDocument {
             throw CocoaError(.fileReadCorruptFile)
         }
         return decoded
+    }
+
+    static func loadText(from url: URL) throws -> String {
+        let didStartAccessing = url.startAccessingSecurityScopedResource()
+        defer {
+            if didStartAccessing {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        var coordinatorError: NSError?
+        var readResult: Result<String, Error>?
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        coordinator.coordinate(readingItemAt: url, options: [], error: &coordinatorError) { coordinatedURL in
+            readResult = Result {
+                let data = try Data(contentsOf: coordinatedURL)
+                return try decode(data: data)
+            }
+        }
+
+        if let coordinatorError {
+            throw coordinatorError
+        }
+        guard let readResult else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        return try readResult.get()
     }
 }

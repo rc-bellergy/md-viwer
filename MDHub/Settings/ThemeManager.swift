@@ -91,7 +91,7 @@ final class ThemeManager: ObservableObject {
             let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
                 ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support", isDirectory: true)
             self.customThemesDirectory = appSupport
-                .appendingPathComponent("OneMarkdownClone", isDirectory: true)
+                .appendingPathComponent("MDHub", isDirectory: true)
                 .appendingPathComponent("Themes", isDirectory: true)
         }
         self.availableThemes = loadAllThemes(customDirectory: self.customThemesDirectory)

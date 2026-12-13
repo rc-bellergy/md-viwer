@@ -1,10 +1,10 @@
-# OneMarkdownClone
+# MDHub
 
 A native macOS (14.0+) document-based Markdown editor and offline live previewer inspired by **One Markdown**, built with SwiftUI (`DocumentGroup`), AppKit (`NSTextView`), and WebKit (`WKWebView`).
 
 ## Background
 
-**OneMarkdownClone** was created for day-to-day Markdown writing and reading with a clean, modular Xcode codebase that is easy to customize and extend—without external Swift Package dependencies or network-dependent rendering.
+**MDHub** was created for day-to-day Markdown writing and reading with a clean, modular Xcode codebase that is easy to customize and extend—without external Swift Package dependencies or network-dependent rendering.
 
 ## Features
 
@@ -25,7 +25,7 @@ A native macOS (14.0+) document-based Markdown editor and offline live previewer
 - **Incremental DOM Updates:** Updates `#content` via `evaluateJavaScript` with debouncing so typing never reloads the page or flickers.
 - **One-Way Scroll Sync:** Scrolling the Editor automatically tracks and scrolls the Preview to the matching source line.
 - **LaTeX & TOC:** Toggleable inline Table of Contents and MathJax rendering with configurable inline/display delimiters (`$...$`, `\(...\)`, `$$...$$`, `\[...\]`) and custom macros (**LaTeX more setting…**).
-- **Themes & Independent Editor Appearance:** Includes **One Teal**, **GitHub Clean**, and **Dark Slate**, plus custom `.css` themes in `~/Library/Application Support/OneMarkdownClone/Themes/`. Editor appearance (**Light**, **Dark**, or **Match Preview Theme**) is controlled independently of macOS system appearance.
+- **Themes & Independent Editor Appearance:** Includes **One Teal**, **GitHub Clean**, and **Dark Slate**, plus custom `.css` themes in `~/Library/Application Support/MDHub/Themes/`. Editor appearance (**Light**, **Dark**, or **Match Preview Theme**) is controlled independently of macOS system appearance.
 
 ### Sandbox-Safe Local Images & Paginated PDF Export
 - **Authorized Image Folders:** Security-scoped folder bookmarks managed in **Preferences → General** or via the 1-click **Authorize Folder…** banner when local images cannot be read under macOS App Sandbox.
@@ -36,8 +36,8 @@ A native macOS (14.0+) document-based Markdown editor and offline live previewer
 ## Project Structure
 
 ```text
-OneMarkdownClone.xcodeproj
-OneMarkdownClone/
+MDHub.xcodeproj
+MDHub/
 ├── App/          # App entry, ContentView, focused menu commands, window tabbing
 ├── Document/     # MarkdownDocument (FileDocument) & UTType.markdownText
 ├── Editor/       # HighlightingTextView, syntax highlighter, KeyBindingManager, InlineImageController
@@ -45,7 +45,7 @@ OneMarkdownClone/
 ├── Export/       # Paginated A4 PDFExporter
 ├── Settings/     # AppSettings, PreferencesView, LaTeXSettingsSheet, ThemeManager
 └── Resources/    # preview-shell.html, bundled JS (marked, highlight.js, MathJax), built-in CSS themes
-OneMarkdownCloneTests/
+MDHubTests/
 ```
 
 ---
@@ -55,8 +55,8 @@ OneMarkdownCloneTests/
 ### Run Unit & Integration Tests
 ```bash
 xcodebuild test \
-  -project OneMarkdownClone.xcodeproj \
-  -scheme OneMarkdownClone \
+  -project MDHub.xcodeproj \
+  -scheme MDHub \
   -destination 'platform=macOS' \
   -derivedDataPath DerivedData
 ```
@@ -64,13 +64,13 @@ xcodebuild test \
 ### Build Release & Install to `/Applications`
 ```bash
 xcodebuild build \
-  -project OneMarkdownClone.xcodeproj \
-  -scheme OneMarkdownClone \
+  -project MDHub.xcodeproj \
+  -scheme MDHub \
   -configuration Release \
   -destination 'platform=macOS' \
   -derivedDataPath DerivedData
 
-ditto DerivedData/Build/Products/Release/OneMarkdownClone.app /Applications/OneMarkdownClone.app
+ditto DerivedData/Build/Products/Release/MDHub.app /Applications/MDHub.app
 ```
 
 ---

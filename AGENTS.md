@@ -1,2 +1,2 @@
 - 對話用繁體中文
-- 每次 Release build 成功後，執行 `ditto DerivedData/Build/Products/Release/OneMarkdownClone.app /Applications/OneMarkdownClone.app`
+- 每次 Release build 成功後，執行 `ditto DerivedData/Build/Products/Release/MDHub.app /Applications/MDHub.app`

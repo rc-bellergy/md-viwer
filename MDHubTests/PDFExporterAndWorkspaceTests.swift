@@ -1,7 +1,7 @@
 import XCTest
 import AppKit
 import WebKit
-@testable import OneMarkdownClone
+@testable import MDHub
 
 final class PDFExporterAndWorkspaceTests: XCTestCase {
     func testDocumentStatsComputesWordsCharactersAndLines() {
@@ -99,7 +99,7 @@ final class PDFExporterAndWorkspaceTests: XCTestCase {
         await controller.flushRender()
 
         let outputURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OneMarkdownCloneTest-\(UUID().uuidString).pdf")
+            .appendingPathComponent("MDHubTest-\(UUID().uuidString).pdf")
         defer { try? FileManager.default.removeItem(at: outputURL) }
 
         let printInfo = PDFExporter.makePrintInfo(savingTo: outputURL)
@@ -153,7 +153,7 @@ final class PDFExporterAndWorkspaceTests: XCTestCase {
         await controller.flushRender()
 
         let outputURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OneMarkdownCloneZeroWidth-\(UUID().uuidString).pdf")
+            .appendingPathComponent("MDHubZeroWidth-\(UUID().uuidString).pdf")
         defer { try? FileManager.default.removeItem(at: outputURL) }
 
         let didExport = await PDFExporter.exportWebView(webView, savingTo: outputURL, showsProgressPanel: false)
