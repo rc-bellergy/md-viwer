@@ -9,10 +9,11 @@ A native macOS (14.0+) document-based Markdown editor and offline live previewer
 ## Features
 
 ### Native macOS Document Workflow
-- **SwiftUI `DocumentGroup`** supporting `.md`, `.markdown`, `.mdown`, `.mkd`, and plain-text files with standard macOS autosave, versions, and multi-window support.
-- **View Modes (`HSplitView`):** Switch between **Split View**, **Editor Only**, and **Preview Only** from the toolbar while preserving editor undo history, cursor position, and scroll state.
+- **SwiftUI `DocumentGroup`** supporting `.md`, `.markdown`, `.mdown`, `.mkd`, and plain-text files with standard macOS autosave, versions, multi-window support, and a `1800 × 1200` default window size.
+- **View Modes (`HSplitView`):** Switch directly between **Split View**, **Editor Only**, and **Preview Only** from the toolbar eye menu while preserving editor undo history, cursor position, and scroll state.
+- **Collapsible Table of Contents Sidebar:** Navigate headings quickly from a toggleable left sidebar (`Ctrl+Cmd+S` or the toolbar sidebar button).
 - **Window Tabbing Preference:** Configure **Respect macOS System Setting**, **Always Prefer Tabs**, or **Always Prefer Windows**.
-- **Document Info Popover:** Live word, character, and line counts plus file path.
+- **Document Info & Reload:** Live word, character, line counts, and file path in the Document Info popover, plus **Reload from Disk** (`Cmd+R`).
 
 ### High-Performance AppKit Editor (`NSTextView`)
 - **Live Syntax Highlighting:** Styles headings, bold, italic, inline code, fenced code blocks, blockquotes, links, and lists while keeping `document.text` pure UTF-8 Markdown and guarding against IME composition (`hasMarkedText()`).
@@ -25,11 +26,14 @@ A native macOS (14.0+) document-based Markdown editor and offline live previewer
 - **Incremental DOM Updates:** Updates `#content` via `evaluateJavaScript` with debouncing so typing never reloads the page or flickers.
 - **One-Way Scroll Sync:** Scrolling the Editor automatically tracks and scrolls the Preview to the matching source line.
 - **LaTeX & TOC:** Toggleable inline Table of Contents and MathJax rendering with configurable inline/display delimiters (`$...$`, `\(...\)`, `$$...$$`, `\[...\]`) and custom macros (**LaTeX more setting…**).
-- **Themes & Independent Editor Appearance:** Includes **One Teal**, **GitHub Clean**, and **Dark Slate**, plus custom `.css` themes in `~/Library/Application Support/MDHub/Themes/`. Editor appearance (**Light**, **Dark**, or **Match Preview Theme**) is controlled independently of macOS system appearance.
+- **Themes & Independent Typography / Appearance:** Includes **One Teal**, **GitHub Clean**, and **Dark Slate**, plus custom `.css` themes in `~/Library/Application Support/MDHub/Themes/`. Editor appearance (**Light**, **Dark**, or **Match Preview Theme**) and Editor/Preview/PDF font sizes are configured independently.
+- **Image Context Menu:** Right-click rendered images in the preview to open or copy them.
 
-### Sandbox-Safe Local Images & Paginated PDF Export
+### Sandbox-Safe Local Images, Import & Export
 - **Authorized Image Folders:** Security-scoped folder bookmarks managed in **Preferences → General** or via the 1-click **Authorize Folder…** banner when local images cannot be read under macOS App Sandbox.
+- **Excel (`.xlsx`) Import:** Parse `.xlsx` workbooks natively and convert sheets into **Point-Form** or **Table** Markdown—inserted into the current document or opened as a new file—from the toolbar or **File → Import Excel (.xlsx)…** (`Cmd+Shift+I`).
 - **Paginated A4 PDF Export:** Exports multi-page vector PDFs via `WKWebView.printOperation(with:)` and `@media print` rules (forcing light background/dark text and avoiding mid-row table splits) from the toolbar or **File → Export as PDF…** (`Cmd+Shift+E`).
+- **Word (`.docx`) Export with Master Template Support:** Generates native OOXML `.docx` files without external dependencies, with optional custom Master `.docx` templates managed in **Preferences**, from the toolbar or **File → Export as Word (.docx)…** (`Cmd+Option+E`).
 
 ---
 
@@ -38,13 +42,14 @@ A native macOS (14.0+) document-based Markdown editor and offline live previewer
 ```text
 MDHub.xcodeproj
 MDHub/
-├── App/          # App entry, ContentView, focused menu commands, window tabbing
-├── Document/     # MarkdownDocument (FileDocument) & UTType.markdownText
+├── App/          # App entry, ContentView, SidebarTOCView, focused menu commands, window tabbing
+├── Document/     # MarkdownDocument (FileDocument), TOCHeadingExtractor, UTType.markdownText
 ├── Editor/       # HighlightingTextView, syntax highlighter, KeyBindingManager, InlineImageController
 ├── Preview/      # WKWebView wrapper, PreviewController, JS bridge, LocalImageSchemeHandler (omd-local://)
-├── Export/       # Paginated A4 PDFExporter
-├── Settings/     # AppSettings, PreferencesView, LaTeXSettingsSheet, ThemeManager
-└── Resources/    # preview-shell.html, bundled JS (marked, highlight.js, MathJax), built-in CSS themes
+├── Import/       # Native .xlsx parser, ExcelImporter, ExcelImportSheet, ExcelMarkdownConverter
+├── Export/       # Paginated A4 PDFExporter, native OOXML DocxExporter, DocxTemplateInspector, ZipArchive
+├── Settings/     # AppSettings, PreferencesView, LaTeXSettingsSheet, ThemeManager, DocxTemplateManager
+└── Resources/    # Assets.xcassets, preview-shell.html, bundled JS (marked, highlight.js, MathJax), built-in CSS themes
 MDHubTests/
 ```
 
