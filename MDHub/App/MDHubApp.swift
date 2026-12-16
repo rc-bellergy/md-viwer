@@ -6,6 +6,7 @@ struct MDHubApp: App {
         DocumentGroup(newDocument: MarkdownDocument()) { file in
             ContentView(document: file.$document, fileURL: file.fileURL)
         }
+        .defaultSize(width: 1800, height: 1200)
         .commands {
             FocusedDocumentCommands()
         }
