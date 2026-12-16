@@ -216,6 +216,7 @@ struct ContentView: View {
                             Text(mode.title).tag(mode)
                         }
                     }
+                    .pickerStyle(.inline)
                 } label: {
                     Label("View Mode", systemImage: "eye")
                 }
