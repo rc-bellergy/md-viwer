@@ -264,7 +264,7 @@ struct ContentView: View {
                 Button {
                     triggerExcelImport()
                 } label: {
-                    Label("Import Excel", systemImage: "square.and.arrow.down")
+                    Label("Import Excel", image: "ExcelIcon")
                 }
                 .help("Import Excel (.xlsx) as Markdown (⇧⌘I)")
 
