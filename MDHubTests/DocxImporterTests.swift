@@ -651,4 +651,65 @@ final class DocxImporterTests: XCTestCase {
         XCTAssertTrue(astBlocks.contains { if case .table = $0 { return true }; return false })
         XCTAssertTrue(astBlocks.contains { if case .list = $0 { return true }; return false })
     }
+
+    func testDocxExportResolvesAssetsWhenOnlyAssetsSubfolderIsAuthorized() throws {
+        let relsXML = """
+        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+          <Relationship Id="rIdImg1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/diagram.png"/>
+        </Relationships>
+        """
+        let bodyXML = """
+        <w:p>
+          <w:r>
+            <w:drawing>
+              <wp:inline>
+                <wp:docPr id="1" name="Diagram 1" descr="System Architecture"/>
+                <a:graphic>
+                  <a:graphicData>
+                    <pic:pic>
+                      <pic:blipFill><a:blip r:embed="rIdImg1"/></pic:blipFill>
+                    </pic:pic>
+                  </a:graphicData>
+                </a:graphic>
+              </wp:inline>
+            </w:drawing>
+          </w:r>
+        </w:p>
+        """
+
+        let data = try makeDocxData(
+            bodyXML: bodyXML,
+            relsXML: relsXML,
+            extraEntries: ["word/media/diagram.png": samplePNGData()]
+        )
+        let doc = try DocxParser.parse(data: data, fileName: "Scoped.docx")
+        var options = DocxConversionOptions.defaultOptions(for: doc)
+        options.imageMode = .extractToAssetsFolder
+        options.assetsFolderName = "Scoped_assets"
+
+        let assetsDir = try DocxImporter.writeMediaFiles(
+            from: doc,
+            into: tempDirectory,
+            assetsFolderName: options.assetsFolderName
+        )
+        let markdown = DocxMarkdownConverter.convert(
+            document: doc,
+            options: options,
+            assetsPathPrefix: options.assetsFolderName
+        )
+
+        let exportedDocxURL = tempDirectory.appendingPathComponent("reexported.docx")
+        try DocxExporter.exportMarkdown(
+            markdown,
+            documentURL: nil,
+            authorizedFolders: [assetsDir],
+            templateURL: nil,
+            breaks: true,
+            savingTo: exportedDocxURL
+        )
+
+        let reimported = try DocxParser.parse(url: exportedDocxURL)
+        XCTAssertEqual(reimported.summary.imageCount, 1)
+    }
 }

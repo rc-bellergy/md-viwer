@@ -181,9 +181,11 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
         decidePolicyFor navigationAction: WKNavigationAction,
         decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
     ) {
+        let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? false
         let policy = navigationPolicy(
             for: navigationAction.navigationType,
             url: navigationAction.request.url,
+            isMainFrame: isMainFrame,
             currentShellURL: webView.url ?? loadedShellURL
         )
         decisionHandler(policy)
@@ -192,10 +194,11 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
     func navigationPolicy(
         for navigationType: WKNavigationType,
         url: URL?,
+        isMainFrame: Bool = true,
         currentShellURL: URL?
     ) -> WKNavigationActionPolicy {
         guard let url else {
-            return .allow
+            return .cancel
         }
 
         if navigationType == .linkActivated {
@@ -204,13 +207,40 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
                 openExternalURL(url)
                 return .cancel
             }
-            if isSameDocumentFragmentNavigation(url, currentShellURL: currentShellURL) {
+            if isMainFrame, isSameDocumentFragmentNavigation(url, currentShellURL: currentShellURL) {
                 return .allow
             }
             return .cancel
         }
 
-        return .allow
+        guard isMainFrame else {
+            return .cancel
+        }
+
+        if navigationType == .other {
+            if isPreviewShellFileURL(url, currentShellURL: currentShellURL) {
+                return .allow
+            }
+            if isSameDocumentFragmentNavigation(url, currentShellURL: currentShellURL) {
+                return .allow
+            }
+        }
+
+        return .cancel
+    }
+
+    private func isPreviewShellFileURL(_ url: URL, currentShellURL: URL?) -> Bool {
+        guard url.isFileURL else { return false }
+        let shellURL = currentShellURL ?? loadedShellURL ?? resolvePreviewShellURL()
+        guard let shellURL, shellURL.isFileURL else { return false }
+
+        let targetComponents = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        guard targetComponents?.query == nil, targetComponents?.fragment == nil else {
+            return false
+        }
+
+        return url.standardizedFileURL.resolvingSymlinksInPath().path
+            == shellURL.standardizedFileURL.resolvingSymlinksInPath().path
     }
 
     private func isSameDocumentFragmentNavigation(_ url: URL, currentShellURL: URL?) -> Bool {
@@ -220,6 +250,9 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
 
         var targetComponents = URLComponents(url: url, resolvingAgainstBaseURL: false)
         var shellComponents = URLComponents(url: shellURL, resolvingAgainstBaseURL: false)
+        guard targetComponents?.query == shellComponents?.query else {
+            return false
+        }
         targetComponents?.fragment = nil
         shellComponents?.fragment = nil
 
