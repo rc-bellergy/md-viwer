@@ -15,7 +15,7 @@
                 max-width: 100% !important;
                 padding: 0 !important;
             }
-            table, pre, blockquote, img {
+            table, pre, blockquote, img, .mermaid-block {
                 page-break-inside: avoid;
                 break-inside: avoid;
             }
@@ -23,6 +23,24 @@
                 page-break-after: avoid;
                 break-after: avoid;
             }
+        }
+        .mermaid-block {
+            margin: 1em 0;
+            text-align: center;
+            overflow-x: auto;
+        }
+        .mermaid-block svg {
+            max-width: 100%;
+            height: auto;
+        }
+        .mermaid-error {
+            margin: 1em 0;
+            text-align: left;
+        }
+        .mermaid-error-banner {
+            font-size: 0.85em;
+            color: #dc2626;
+            margin-bottom: 0.4em;
         }
     </style>
     <script>
@@ -48,6 +66,7 @@
     <script src="./marked.min.js"></script>
     <script src="./highlight.min.js"></script>
     <script src="./tex-svg.js"></script>
+    <script src="./mermaid.min.js"></script>
 </head>
 <body>
     <main class="container">
@@ -63,6 +82,9 @@
             const layoutStyleEl = document.getElementById('layout-css');
 
             let scrollSyncGeneration = 0;
+            let currentMermaidTheme = 'default';
+            let initializedMermaidTheme = null;
+            let mermaidRenderCounter = 0;
 
             function escapeHTML(str) {
                 return String(str)
@@ -424,6 +446,83 @@
                 return extra;
             }
 
+            function detectMermaidTheme(themeCSS) {
+                return /@appearance:\s*dark/i.test(themeCSS || '') ? 'dark' : 'default';
+            }
+
+            function ensureMermaidConfigured() {
+                if (!window.mermaid) return false;
+                if (initializedMermaidTheme !== currentMermaidTheme) {
+                    window.mermaid.initialize({
+                        startOnLoad: false,
+                        theme: currentMermaidTheme,
+                        securityLevel: 'strict'
+                    });
+                    initializedMermaidTheme = currentMermaidTheme;
+                }
+                return true;
+            }
+
+            async function renderMermaidElement(wrapper, source) {
+                if (!ensureMermaidConfigured()) return;
+                const renderId = 'omd-mermaid-' + (++mermaidRenderCounter);
+                try {
+                    const result = await window.mermaid.render(renderId, source);
+                    if (!wrapper.isConnected) return;
+                    wrapper.className = 'mermaid-block';
+                    wrapper.innerHTML = result && result.svg ? result.svg : '';
+                    if (result && typeof result.bindFunctions === 'function') {
+                        result.bindFunctions(wrapper);
+                    }
+                } catch (err) {
+                    const stray = document.getElementById(renderId);
+                    if (stray && stray.parentNode) stray.parentNode.removeChild(stray);
+                    const strayD = document.getElementById('d' + renderId);
+                    if (strayD && strayD.parentNode) strayD.parentNode.removeChild(strayD);
+                    if (!wrapper.isConnected) return;
+                    const message = err && err.message ? err.message : String(err || 'Mermaid syntax error');
+                    wrapper.className = 'mermaid-error';
+                    wrapper.innerHTML =
+                        '<div class="mermaid-error-banner">Mermaid render error: ' + escapeHTML(message) + '</div>' +
+                        '<pre><code>' + escapeHTML(source) + '</code></pre>';
+                    console.error('Mermaid render error:', err);
+                }
+            }
+
+            async function renderMermaidBlocks(rootEl) {
+                if (!window.mermaid) return;
+                const codeEls = rootEl.querySelectorAll('pre > code.language-mermaid');
+                const targets = [];
+                for (let i = 0; i < codeEls.length; i++) {
+                    const codeEl = codeEls[i];
+                    const preEl = codeEl.parentElement;
+                    if (!preEl || !preEl.parentNode) continue;
+                    const source = codeEl.textContent || '';
+                    const wrapper = document.createElement('div');
+                    const sourceLine = preEl.getAttribute('data-source-line');
+                    if (sourceLine !== null) {
+                        wrapper.setAttribute('data-source-line', sourceLine);
+                    }
+                    wrapper.dataset.mermaidSource = source;
+                    wrapper.className = 'mermaid-block';
+                    preEl.replaceWith(wrapper);
+                    targets.push({ wrapper: wrapper, source: source });
+                }
+                for (let i = 0; i < targets.length; i++) {
+                    await renderMermaidElement(targets[i].wrapper, targets[i].source);
+                }
+            }
+
+            async function rerenderExistingMermaidBlocks() {
+                if (!window.mermaid) return;
+                const blocks = contentEl.querySelectorAll('[data-mermaid-source]');
+                for (let i = 0; i < blocks.length; i++) {
+                    const el = blocks[i];
+                    const source = el.dataset.mermaidSource || '';
+                    await renderMermaidElement(el, source);
+                }
+            }
+
             window.renderMarkdown = async function (payload) {
                 const prevScrollY = window.scrollY;
                 const genAtStart = scrollSyncGeneration;
@@ -506,6 +605,8 @@
                     tocEl.hidden = true;
                 }
 
+                await renderMermaidBlocks(contentEl);
+
                 if (window.hljs) {
                     const codeBlocks = contentEl.querySelectorAll('pre code');
                     for (let i = 0; i < codeBlocks.length; i++) {
@@ -539,7 +640,15 @@
 
             window.updateThemeAndLayout = function (stylePayload) {
                 const payload = stylePayload || {};
-                themeStyleEl.textContent = typeof payload.themeCSS === 'string' ? payload.themeCSS : '';
+                const themeCSS = typeof payload.themeCSS === 'string' ? payload.themeCSS : '';
+                themeStyleEl.textContent = themeCSS;
+
+                const nextMermaidTheme = detectMermaidTheme(themeCSS);
+                const mermaidThemeChanged = nextMermaidTheme !== currentMermaidTheme;
+                currentMermaidTheme = nextMermaidTheme;
+                if (mermaidThemeChanged && contentEl.querySelector('[data-mermaid-source]')) {
+                    rerenderExistingMermaidBlocks();
+                }
 
                 const rawFont = typeof payload.codeFontName === 'string' && payload.codeFontName.trim()
                     ? payload.codeFontName.trim()

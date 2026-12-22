@@ -31,7 +31,8 @@ A native macOS (14.0+) document-based Markdown editor and offline live previewer
 
 ### Sandbox-Safe Local Images, Import & Export
 - **Authorized Image Folders:** Security-scoped folder bookmarks managed in **Preferences → General** or via the 1-click **Authorize Folder…** banner when local images cannot be read under macOS App Sandbox.
-- **Excel (`.xlsx`) Import:** Parse `.xlsx` workbooks natively and convert sheets into **Point-Form** or **Table** Markdown—inserted into the current document or opened as a new file—from the toolbar or **File → Import Excel (.xlsx)…** (`Cmd+Shift+I`).
+- **Word (`.docx`) Import:** Parse `.docx` documents natively (headings, style inheritance, inline formatting, links, nested lists, GFM tables, blockquotes, code blocks, footnotes/endnotes, headers/footers, OMML math to LaTeX, and embedded images with `_assets` extraction, Base64, or skip modes) with live preview from the toolbar **Import** menu or **File → Import Word (.docx)…** (`Cmd+Option+I`).
+- **Excel (`.xlsx`) Import:** Parse `.xlsx` workbooks natively and convert sheets into **Point-Form** or **Table** Markdown—inserted into the current document or opened as a new file—from the toolbar **Import** menu or **File → Import Excel (.xlsx)…** (`Cmd+Shift+I`).
 - **Paginated A4 PDF Export:** Exports multi-page vector PDFs via `WKWebView.printOperation(with:)` and `@media print` rules (forcing light background/dark text and avoiding mid-row table splits) from the toolbar or **File → Export as PDF…** (`Cmd+Shift+E`).
 - **Word (`.docx`) Export with Master Template Support:** Generates native OOXML `.docx` files without external dependencies, with optional custom Master `.docx` templates managed in **Preferences**, from the toolbar or **File → Export as Word (.docx)…** (`Cmd+Option+E`).
 
@@ -46,7 +47,7 @@ MDHub/
 ├── Document/     # MarkdownDocument (FileDocument), TOCHeadingExtractor, UTType.markdownText
 ├── Editor/       # HighlightingTextView, syntax highlighter, KeyBindingManager, InlineImageController
 ├── Preview/      # WKWebView wrapper, PreviewController, JS bridge, LocalImageSchemeHandler (omd-local://)
-├── Import/       # Native .xlsx parser, ExcelImporter, ExcelImportSheet, ExcelMarkdownConverter
+├── Import/       # Native .docx & .xlsx parsers, DocxImporter/Sheet/Converter, ExcelImporter/Sheet/Converter
 ├── Export/       # Paginated A4 PDFExporter, native OOXML DocxExporter, DocxTemplateInspector, ZipArchive
 ├── Settings/     # AppSettings, PreferencesView, LaTeXSettingsSheet, ThemeManager, DocxTemplateManager
 └── Resources/    # Assets.xcassets, preview-shell.html, bundled JS (marked, highlight.js, MathJax), built-in CSS themes
