@@ -182,6 +182,9 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
         XCTAssertNotNil(bundle.url(forResource: "highlight.min", withExtension: "js"))
         XCTAssertNotNil(bundle.url(forResource: "tex-svg", withExtension: "js"))
         XCTAssertNotNil(bundle.url(forResource: "mermaid.min", withExtension: "js"))
+        XCTAssertNotNil(bundle.url(forResource: "purify.min", withExtension: "js"))
+        XCTAssertNotNil(bundle.url(forResource: "mathjax-config", withExtension: "js"))
+        XCTAssertNotNil(bundle.url(forResource: "preview-shell", withExtension: "js"))
     }
 
     @MainActor
@@ -414,7 +417,23 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
 
         let shellURL = try XCTUnwrap(Bundle(for: AppSettings.self).url(forResource: "preview-shell", withExtension: "html"))
 
-        func evaluatePolicy(_ type: WKNavigationType, url: URL) -> WKNavigationActionPolicy {
+        func evaluatePolicy(
+            _ type: WKNavigationType,
+            url: URL,
+            isMainFrame: Bool = true
+        ) -> WKNavigationActionPolicy {
+            controller.navigationPolicy(
+                for: type,
+                url: url,
+                isMainFrame: isMainFrame,
+                currentShellURL: shellURL
+            )
+        }
+
+        func evaluateDelegateActionWithNilTargetFrame(
+            _ type: WKNavigationType,
+            url: URL
+        ) -> WKNavigationActionPolicy {
             var resolvedPolicy: WKNavigationActionPolicy?
             let action = MockNavigationAction(navigationType: type, url: url)
             controller.webView(webView, decidePolicyFor: action) { policy in
@@ -448,6 +467,27 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
         XCTAssertEqual(openedURLs.count, 2)
 
         XCTAssertEqual(evaluatePolicy(.other, url: shellURL), .allow)
+        XCTAssertEqual(evaluatePolicy(.other, url: fragmentURL), .allow)
+
+        // target="_blank" (targetFrame == nil in WKNavigationDelegate) external user clicks open externally and cancel WebView load
+        let blankExternal = URL(string: "https://example.com/blank")!
+        XCTAssertEqual(evaluateDelegateActionWithNilTargetFrame(.linkActivated, url: blankExternal), .cancel)
+        XCTAssertEqual(openedURLs.last, blankExternal)
+        XCTAssertEqual(evaluateDelegateActionWithNilTargetFrame(.other, url: shellURL), .cancel)
+
+        // Block non-linkActivated navigations to omd-local://, remote sites, and arbitrary files (H2 / M1)
+        XCTAssertEqual(evaluatePolicy(.other, url: URL(string: "omd-local://doc?path=evil.html")!), .cancel)
+        XCTAssertEqual(evaluatePolicy(.other, url: URL(string: "omd-local://doc?path=diagram.svg")!), .cancel)
+        XCTAssertEqual(evaluatePolicy(.other, url: httpsURL), .cancel)
+        XCTAssertEqual(evaluatePolicy(.formSubmitted, url: httpsURL), .cancel)
+        XCTAssertEqual(evaluatePolicy(.other, url: fileURL), .cancel)
+
+        // Block all subframe navigations (isMainFrame == false) including shell, fragment, omd-local://, and https://
+        XCTAssertEqual(evaluatePolicy(.other, url: shellURL, isMainFrame: false), .cancel)
+        XCTAssertEqual(evaluatePolicy(.other, url: fragmentURL, isMainFrame: false), .cancel)
+        XCTAssertEqual(evaluatePolicy(.linkActivated, url: fragmentURL, isMainFrame: false), .cancel)
+        XCTAssertEqual(evaluatePolicy(.other, url: localImageLinkURL, isMainFrame: false), .cancel)
+        XCTAssertEqual(evaluatePolicy(.other, url: httpsURL, isMainFrame: false), .cancel)
     }
 
     @MainActor
@@ -805,5 +845,184 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
 
         XCTAssertEqual(svgCount, 1)
         XCTAssertEqual(sourceLine, "3")
+    }
+
+    @MainActor
+    func testLocalImageSchemeHandlerBlocksNonImageFilesSymlinkDisguisesAndSetsDefensiveHeaders() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let docDir = root.appendingPathComponent("notes")
+        try FileManager.default.createDirectory(at: docDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let secretText = docDir.appendingPathComponent("secret.txt")
+        let evilHTML = docDir.appendingPathComponent("evil.html")
+        let commandScript = docDir.appendingPathComponent("run.command")
+        let noExtFile = docDir.appendingPathComponent("id_rsa")
+        let validPNG = docDir.appendingPathComponent("ok.png")
+        let validSVG = docDir.appendingPathComponent("diagram.svg")
+
+        try Data("TOP-SECRET-VALUE".utf8).write(to: secretText)
+        try Data("<script>alert(1)</script>".utf8).write(to: evilHTML)
+        try Data("#!/bin/sh\necho pwn\n".utf8).write(to: commandScript)
+        try Data("PRIVATE-KEY".utf8).write(to: noExtFile)
+        try Data([0x89, 0x50, 0x4E, 0x47]).write(to: validPNG)
+        try Data("<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>".utf8).write(to: validSVG)
+
+        // Same-directory symlinks trying to disguise a non-image target or non-image link name
+        let disguisedPNG = docDir.appendingPathComponent("disguised.png")
+        try FileManager.default.createSymbolicLink(at: disguisedPNG, withDestinationURL: secretText)
+        let disguisedTXT = docDir.appendingPathComponent("disguised.txt")
+        try FileManager.default.createSymbolicLink(at: disguisedTXT, withDestinationURL: validPNG)
+
+        let handler = LocalImageSchemeHandler(
+            documentDirectoryProvider: { docDir },
+            authorizedFoldersProvider: { [docDir] }
+        )
+
+        XCTAssertNil(handler.resolveURL(for: URL(string: "omd-local://doc?path=secret.txt")!))
+        XCTAssertNil(handler.resolveURL(for: URL(string: "omd-local://doc?path=evil.html")!))
+        XCTAssertNil(handler.resolveURL(for: URL(string: "omd-local://doc?path=run.command")!))
+        XCTAssertNil(handler.resolveURL(for: URL(string: "omd-local://doc?path=id_rsa")!))
+        XCTAssertNil(handler.resolveURL(for: URL(string: "omd-local://doc?path=disguised.png")!))
+        XCTAssertNil(handler.resolveURL(for: URL(string: "omd-local://doc?path=disguised.txt")!))
+
+        XCTAssertEqual(handler.resolveURL(for: URL(string: "omd-local://doc?path=ok.png")!)?.standardizedFileURL, validPNG.standardizedFileURL)
+        XCTAssertEqual(handler.resolveURL(for: URL(string: "omd-local://doc?path=diagram.svg")!)?.standardizedFileURL, validSVG.standardizedFileURL)
+
+        let webView = WKWebView(frame: .zero)
+        let blockedTask = MockURLSchemeTask(url: URL(string: "omd-local://doc?path=secret.txt")!)
+        handler.webView(webView, start: blockedTask)
+        let blockedBody = String(data: blockedTask.receivedData, encoding: .utf8) ?? ""
+        XCTAssertFalse(blockedBody.contains("TOP-SECRET-VALUE"))
+        XCTAssertTrue(blockedBody.contains("Image unavailable"))
+
+        let okTask = MockURLSchemeTask(url: URL(string: "omd-local://doc?path=diagram.svg")!)
+        handler.webView(webView, start: okTask)
+        let httpResponse = try XCTUnwrap(okTask.response as? HTTPURLResponse)
+        XCTAssertEqual(httpResponse.value(forHTTPHeaderField: "X-Content-Type-Options"), "nosniff")
+        let csp = httpResponse.value(forHTTPHeaderField: "Content-Security-Policy") ?? ""
+        XCTAssertTrue(csp.contains("sandbox"))
+        XCTAssertTrue(csp.contains("default-src 'none'"))
+    }
+
+    @MainActor
+    func testPreviewSanitizesRawHTMLBlocksXSSNavigationAndPreservesGFMFeatures() async throws {
+        let suiteName = "PreviewSecurityRegressionTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        try Data("SECRET-CONTENT".utf8).write(to: root.appendingPathComponent("secret.txt"))
+        try Data([0x89, 0x50, 0x4E, 0x47]).write(to: root.appendingPathComponent("local.png"))
+
+        let settings = AppSettings(userDefaults: defaults)
+        settings.enableLaTeX = true
+
+        let controller = PreviewController()
+        let config = WKWebViewConfiguration()
+        let handler = LocalImageSchemeHandler(
+            documentDirectoryProvider: { root },
+            authorizedFoldersProvider: { [root] }
+        )
+        config.setURLSchemeHandler(handler, forURLScheme: LocalImageSchemeHandler.scheme)
+
+        let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: config)
+        controller.attach(webView: webView, localImageSchemeHandler: handler)
+        controller.loadShellIfNeeded()
+
+        let loadedExpectation = XCTestExpectation(description: "Preview shell loads for security test")
+        let pollTask = Task {
+            for _ in 0..<100 {
+                if controller.isShellLoaded {
+                    loadedExpectation.fulfill()
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+        }
+        await fulfillment(of: [loadedExpectation], timeout: 6.0)
+        pollTask.cancel()
+
+        let maliciousAndLegitMarkdown = """
+        # Security Check
+
+        <img src=x onerror="window.__xss='img-onerror'">
+        <svg onload="window.__xss='svg-onload'"><script>window.__xss='svg-script'</script></svg>
+        <script>window.__xss='script-tag'</script>
+        <iframe src="omd-local://doc?path=secret.txt"></iframe>
+        <meta http-equiv="refresh" content="0;url=https://example.com">
+        <form action="https://example.com"><input type="password" value="spoof"><button>Login</button></form>
+        <style>body { background: url('https://evil.example/leak'); }</style>
+        <div id="styled-div" style="background: url(https://evil.example/inline)">Styled text</div>
+        <a id="evil-link" href="javascript:window.__xss='js-link'">Evil Link</a>
+
+        | Header | Notes |
+        | --- | --- |
+        | Cell | First<br>Second |
+
+        - [x] Completed item
+
+        Press <kbd>Cmd</kbd>
+
+        <details><summary>Expand</summary>Details body</details>
+
+        <img id="raw-local" src="local.png" width="240">
+
+        Formula $a^2 + b^2 = c^2$
+        """
+
+        controller.scheduleRender(markdown: maliciousAndLegitMarkdown, settings: settings)
+        await controller.flushRender()
+
+        _ = try? await webView.evaluateJavaScript("document.getElementById('evil-link')?.click();")
+        try? await Task.sleep(nanoseconds: 100_000_000)
+
+        let checkScript = """
+        return {
+            xss: window.__xss || null,
+            currentURL: window.location.href,
+            forbiddenCount: document.querySelectorAll('#content script, #content iframe, #content form, #content style, #content meta, #content button').length,
+            nonCheckboxInputCount: Array.from(document.querySelectorAll('#content input')).filter(el => el.type !== 'checkbox' || !el.disabled).length,
+            checkboxCount: document.querySelectorAll('#content input[type="checkbox"][disabled]').length,
+            evilHref: document.getElementById('evil-link')?.getAttribute('href') || null,
+            styledAttr: document.getElementById('styled-div')?.getAttribute('style') || null,
+            hasTableBr: Boolean(document.querySelector('#content td br')),
+            hasKbd: Boolean(document.querySelector('#content kbd')),
+            hasDetails: Boolean(document.querySelector('#content details summary')),
+            rawLocalSrc: document.getElementById('raw-local')?.getAttribute('src') || null,
+            rawLocalWidth: document.getElementById('raw-local')?.getAttribute('width') || null,
+            hasMath: Boolean(document.querySelector('#content mjx-container')),
+            renderBridgeLocked: (function () {
+                const d = Object.getOwnPropertyDescriptor(window, 'renderMarkdown');
+                return Boolean(d && d.writable === false && d.configurable === false);
+            })()
+        };
+        """
+        let rawSummary = try await webView.callAsyncJavaScript(
+            checkScript,
+            arguments: [:],
+            in: nil,
+            contentWorld: .page
+        ) as? [String: Any]
+        let summary = try XCTUnwrap(rawSummary)
+
+        XCTAssertTrue(summary["xss"] is NSNull)
+        let currentURL = summary["currentURL"] as? String ?? ""
+        XCTAssertTrue(currentURL.contains("preview-shell.html"))
+        XCTAssertEqual(summary["forbiddenCount"] as? Int, 0)
+        XCTAssertEqual(summary["nonCheckboxInputCount"] as? Int, 0)
+        XCTAssertEqual(summary["checkboxCount"] as? Int, 1)
+        XCTAssertTrue(summary["evilHref"] is NSNull)
+        XCTAssertTrue(summary["styledAttr"] is NSNull)
+        XCTAssertEqual(summary["hasTableBr"] as? Bool, true)
+        XCTAssertEqual(summary["hasKbd"] as? Bool, true)
+        XCTAssertEqual(summary["hasDetails"] as? Bool, true)
+        XCTAssertEqual(summary["rawLocalSrc"] as? String, "omd-local://doc?path=local.png")
+        XCTAssertEqual(summary["rawLocalWidth"] as? String, "240")
+        XCTAssertEqual(summary["hasMath"] as? Bool, true)
+        XCTAssertEqual(summary["renderBridgeLocked"] as? Bool, true)
     }
 }

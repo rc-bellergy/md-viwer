@@ -1122,6 +1122,13 @@ enum DocxOOXMLBuilder {
             }
             for folder in authorizedFolders {
                 candidates.append(folder.appendingPathComponent(decodedPath))
+                let folderPrefix = folder.lastPathComponent + "/"
+                if decodedPath.hasPrefix(folderPrefix) {
+                    let stripped = String(decodedPath.dropFirst(folderPrefix.count))
+                    if !stripped.isEmpty {
+                        candidates.append(folder.appendingPathComponent(stripped))
+                    }
+                }
             }
         }
 

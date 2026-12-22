@@ -137,7 +137,7 @@ enum DocxImporter {
         panel.allowsMultipleSelection = false
         panel.directoryURL = currentDocumentURL?.deletingLastPathComponent()
         panel.title = "Select Folder for Extracted Images"
-        panel.message = "Choose a folder where \"\(assetsFolderName)/\" will be created. MDHub will authorize this folder so images render immediately."
+        panel.message = "Choose a destination where \"\(assetsFolderName)/\" will be created. MDHub will authorize only \"\(assetsFolderName)/\" so extracted images render immediately."
         panel.prompt = "Extract Images"
 
         let response: NSApplication.ModalResponse
@@ -152,8 +152,8 @@ enum DocxImporter {
         }
 
         do {
-            _ = try writeMediaFiles(from: document, into: targetFolder, assetsFolderName: assetsFolderName)
-            settings.addAuthorizedFolders([targetFolder])
+            let assetsDir = try writeMediaFiles(from: document, into: targetFolder, assetsFolderName: assetsFolderName)
+            settings.addAuthorizedFolders([assetsDir])
 
             let prefix = relativeAssetsPrefix(
                 targetFolder: targetFolder,
@@ -265,8 +265,8 @@ enum DocxImporter {
         }
 
         do {
-            _ = try writeMediaFiles(from: document, into: folderURL, assetsFolderName: assetsFolderName)
-            settings.addAuthorizedFolders([folderURL])
+            let assetsDir = try writeMediaFiles(from: document, into: folderURL, assetsFolderName: assetsFolderName)
+            settings.addAuthorizedFolders([assetsDir])
 
             let markdown = DocxMarkdownConverter.convert(
                 document: document,

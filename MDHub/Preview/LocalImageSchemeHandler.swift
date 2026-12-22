@@ -1,5 +1,4 @@
 import Foundation
-import UniformTypeIdentifiers
 import WebKit
 
 final class LocalImageSchemeHandler: NSObject, WKURLSchemeHandler {
@@ -55,8 +54,13 @@ final class LocalImageSchemeHandler: NSObject, WKURLSchemeHandler {
 
         for candidate in candidates {
             let standardizedCandidate = candidate.standardizedFileURL
-            let canonicalPath = standardizedCandidate.resolvingSymlinksInPath().path
-            guard isCanonicalPathAllowed(canonicalPath, allowedRoots: allowedRoots) else {
+            guard Self.supportedImageMIMEType(for: standardizedCandidate) != nil else {
+                continue
+            }
+            let canonicalURL = standardizedCandidate.resolvingSymlinksInPath()
+            let canonicalPath = canonicalURL.path
+            guard isCanonicalPathAllowed(canonicalPath, allowedRoots: allowedRoots),
+                  Self.supportedImageMIMEType(for: canonicalURL) != nil else {
                 continue
             }
 
@@ -80,20 +84,23 @@ final class LocalImageSchemeHandler: NSObject, WKURLSchemeHandler {
 
         let requestURL = urlSchemeTask.request.url
         if let requestURL,
-           let fileURL = resolveURL(for: requestURL),
-           let data = try? Data(contentsOf: fileURL.resolvingSymlinksInPath()) {
-            let mime = mimeType(for: fileURL)
-            deliverResponse(data: data, mimeType: mime, requestURL: requestURL, to: urlSchemeTask, taskID: taskID)
-        } else {
-            let fallbackURL = requestURL ?? URL(string: "\(Self.scheme)://doc/unavailable.svg")!
-            deliverResponse(
-                data: Self.placeholderSVGData,
-                mimeType: "image/svg+xml",
-                requestURL: fallbackURL,
-                to: urlSchemeTask,
-                taskID: taskID
-            )
+           let fileURL = resolveURL(for: requestURL) {
+            let canonicalFileURL = fileURL.resolvingSymlinksInPath()
+            if let mime = Self.supportedImageMIMEType(for: canonicalFileURL),
+               let data = try? Data(contentsOf: canonicalFileURL) {
+                deliverResponse(data: data, mimeType: mime, requestURL: requestURL, to: urlSchemeTask, taskID: taskID)
+                return
+            }
         }
+
+        let fallbackURL = requestURL ?? URL(string: "\(Self.scheme)://doc/unavailable.svg")!
+        deliverResponse(
+            data: Self.placeholderSVGData,
+            mimeType: "image/svg+xml",
+            requestURL: fallbackURL,
+            to: urlSchemeTask,
+            taskID: taskID
+        )
     }
 
     func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {
@@ -120,7 +127,9 @@ final class LocalImageSchemeHandler: NSObject, WKURLSchemeHandler {
         let headers = [
             "Content-Type": mimeType,
             "Content-Length": "\(data.count)",
-            "Cache-Control": "no-store"
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:"
         ]
         let response = HTTPURLResponse(
             url: requestURL,
@@ -262,7 +271,7 @@ final class LocalImageSchemeHandler: NSObject, WKURLSchemeHandler {
         return false
     }
 
-    private func mimeType(for url: URL) -> String {
+    static func supportedImageMIMEType(for url: URL) -> String? {
         let ext = url.pathExtension.lowercased()
         switch ext {
         case "png":
@@ -281,12 +290,12 @@ final class LocalImageSchemeHandler: NSObject, WKURLSchemeHandler {
             return "image/tiff"
         case "ico":
             return "image/x-icon"
-        case "heic":
+        case "heic", "heif":
             return "image/heic"
         case "avif":
             return "image/avif"
         default:
-            return UTType(filenameExtension: ext)?.preferredMIMEType ?? "application/octet-stream"
+            return nil
         }
     }
 }
