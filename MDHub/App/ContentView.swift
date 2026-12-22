@@ -48,6 +48,7 @@ struct ContentView: View {
     @State private var dismissedAuthBanner = false
     @State private var editorBridge = EditorActionBridge()
     @State private var importedWorkbook: XlsxWorkbook?
+    @State private var importedDocx: DocxDocument?
     @State private var showingReloadConfirmation = false
     @State private var reloadErrorMessage: String?
 
@@ -151,6 +152,7 @@ struct ContentView: View {
         .focusedValue(\.exportPDFAction, triggerPDFExport)
         .focusedValue(\.exportDocxAction, triggerDocxExport)
         .focusedValue(\.importExcelAction, triggerExcelImport)
+        .focusedValue(\.importDocxAction, triggerDocxImport)
         .focusedValue(\.findAction, triggerFind)
         .focusedValue(\.reloadDocumentAction, fileURL == nil ? nil : triggerReload)
         .focusedValue(\.toggleSidebarAction, toggleSidebar)
@@ -187,6 +189,21 @@ struct ContentView: View {
                         markdown: markdown,
                         destination: destination,
                         workbookFileName: workbook.fileName
+                    )
+                }
+            )
+        }
+        .sheet(item: $importedDocx) { docx in
+            DocxImportSheet(
+                document: docx,
+                onCancel: {
+                    importedDocx = nil
+                },
+                onComplete: { options, destination in
+                    handleDocxImportCompletion(
+                        docx: docx,
+                        options: options,
+                        destination: destination
                     )
                 }
             )
@@ -261,12 +278,17 @@ struct ContentView: View {
                 .help("Reload file from disk (⌘R)")
                 .disabled(fileURL == nil)
 
-                Button {
-                    triggerExcelImport()
+                Menu {
+                    Button("Import Word (.docx)…") {
+                        triggerDocxImport()
+                    }
+                    Button("Import Excel (.xlsx)…") {
+                        triggerExcelImport()
+                    }
                 } label: {
-                    Label("Import Excel", image: "ExcelIcon")
+                    Label("Import", systemImage: "square.and.arrow.down")
                 }
-                .help("Import Excel (.xlsx) as Markdown (⇧⌘I)")
+                .help("Import Word (.docx) or Excel (.xlsx) as Markdown")
 
                 Menu {
                     Button("Export as PDF…") {
@@ -369,6 +391,67 @@ struct ContentView: View {
         Task { @MainActor in
             if let workbook = await ExcelImporter.pickAndParseWorkbook(window: targetWindow) {
                 importedWorkbook = workbook
+            }
+        }
+    }
+
+    private func triggerDocxImport() {
+        let targetWindow = previewController.webView?.window ?? NSApp.keyWindow
+        Task { @MainActor in
+            if let docx = await DocxImporter.pickAndParseDocument(window: targetWindow) {
+                importedDocx = docx
+            }
+        }
+    }
+
+    private func handleDocxImportCompletion(
+        docx: DocxDocument,
+        options: DocxConversionOptions,
+        destination: DocxImportDestination
+    ) {
+        let targetWindow = previewController.webView?.window ?? NSApp.keyWindow
+        let currentURL = fileURL
+        importedDocx = nil
+
+        switch destination {
+        case .replaceCurrent:
+            Task { @MainActor in
+                guard let markdown = await DocxImporter.prepareMarkdownForInlineInsertion(
+                    document: docx,
+                    options: options,
+                    currentDocumentURL: currentURL,
+                    window: targetWindow,
+                    settings: settings
+                ) else { return }
+                document.text = markdown
+            }
+
+        case .appendToCurrent:
+            Task { @MainActor in
+                guard let markdown = await DocxImporter.prepareMarkdownForInlineInsertion(
+                    document: docx,
+                    options: options,
+                    currentDocumentURL: currentURL,
+                    window: targetWindow,
+                    settings: settings
+                ) else { return }
+                let trimmedExisting = document.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if trimmedExisting.isEmpty {
+                    document.text = markdown
+                } else {
+                    let separator = document.text.hasSuffix("\n\n") ? "" : (document.text.hasSuffix("\n") ? "\n" : "\n\n")
+                    document.text += separator + markdown
+                }
+            }
+
+        case .saveAsNewAndOpen:
+            Task { @MainActor in
+                _ = await DocxImporter.saveMarkdownAndOpen(
+                    document: docx,
+                    options: options,
+                    window: targetWindow,
+                    settings: settings
+                )
             }
         }
     }

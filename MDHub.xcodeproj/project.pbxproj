@@ -35,6 +35,7 @@
 		E20000000000000000000007 /* marked.min.js in Resources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000007 /* marked.min.js */; };
 		E20000000000000000000008 /* highlight.min.js in Resources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000008 /* highlight.min.js */; };
 		E20000000000000000000009 /* tex-svg.js in Resources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000009 /* tex-svg.js */; };
+		E20000000000000000000011 /* mermaid.min.js in Resources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000011 /* mermaid.min.js */; };
 		E20000000000000000000010 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000010 /* Assets.xcassets */; };
 		EA7349E99FD707E86D7B1868 /* MarkdownDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E193C894EC56AFA02351A41 /* MarkdownDocument.swift */; };
 		F20000000000000000000001 /* PDFExporterAndWorkspaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000001 /* PDFExporterAndWorkspaceTests.swift */; };
@@ -56,6 +57,11 @@
 		F20000000000000000000011 /* TOCHeadingExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000011 /* TOCHeadingExtractor.swift */; };
 		F20000000000000000000012 /* TOCHeadingExtractorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000012 /* TOCHeadingExtractorTests.swift */; };
 		F20000000000000000000013 /* SidebarTOCView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000013 /* SidebarTOCView.swift */; };
+		F20000000000000000000014 /* DocxParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000014 /* DocxParser.swift */; };
+		F20000000000000000000015 /* DocxMarkdownConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000015 /* DocxMarkdownConverter.swift */; };
+		F20000000000000000000016 /* DocxImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000016 /* DocxImporter.swift */; };
+		F20000000000000000000017 /* DocxImportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000017 /* DocxImportSheet.swift */; };
+		F20000000000000000000018 /* DocxImporterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000018 /* DocxImporterTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -99,6 +105,7 @@
 		E10000000000000000000007 /* marked.min.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = marked.min.js; sourceTree = "<group>"; };
 		E10000000000000000000008 /* highlight.min.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = highlight.min.js; sourceTree = "<group>"; };
 		E10000000000000000000009 /* tex-svg.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "tex-svg.js"; sourceTree = "<group>"; };
+		E10000000000000000000011 /* mermaid.min.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = mermaid.min.js; sourceTree = "<group>"; };
 		E10000000000000000000010 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		EE934C59853F64672DEF8C34 /* MarkdownDocumentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownDocumentTests.swift; sourceTree = "<group>"; };
 		F10000000000000000000001 /* PDFExporterAndWorkspaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFExporterAndWorkspaceTests.swift; sourceTree = "<group>"; };
@@ -120,6 +127,11 @@
 		F10000000000000000000011 /* TOCHeadingExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TOCHeadingExtractor.swift; sourceTree = "<group>"; };
 		F10000000000000000000012 /* TOCHeadingExtractorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TOCHeadingExtractorTests.swift; sourceTree = "<group>"; };
 		F10000000000000000000013 /* SidebarTOCView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarTOCView.swift; sourceTree = "<group>"; };
+		F10000000000000000000014 /* DocxParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocxParser.swift; sourceTree = "<group>"; };
+		F10000000000000000000015 /* DocxMarkdownConverter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocxMarkdownConverter.swift; sourceTree = "<group>"; };
+		F10000000000000000000016 /* DocxImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocxImporter.swift; sourceTree = "<group>"; };
+		F10000000000000000000017 /* DocxImportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocxImportSheet.swift; sourceTree = "<group>"; };
+		F10000000000000000000018 /* DocxImporterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocxImporterTests.swift; sourceTree = "<group>"; };
 		F6E5D4C3B2A10987654321FE /* AppSettingsAndThemeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettingsAndThemeTests.swift; sourceTree = "<group>"; };
 		FF1E9FC25C5BD43DEDAA2D39 /* MDHubApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MDHubApp.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -185,6 +197,10 @@
 				F1000000000000000000000D /* ExcelMarkdownConverter.swift */,
 				F1000000000000000000000E /* ExcelImporter.swift */,
 				F1000000000000000000000F /* ExcelImportSheet.swift */,
+				F10000000000000000000014 /* DocxParser.swift */,
+				F10000000000000000000015 /* DocxMarkdownConverter.swift */,
+				F10000000000000000000016 /* DocxImporter.swift */,
+				F10000000000000000000017 /* DocxImportSheet.swift */,
 			);
 			path = Import;
 			sourceTree = "<group>";
@@ -227,6 +243,7 @@
 				F1000000000000000000000B /* DocxExporterTests.swift */,
 				F10000000000000000000010 /* ExcelImporterTests.swift */,
 				F10000000000000000000012 /* TOCHeadingExtractorTests.swift */,
+				F10000000000000000000018 /* DocxImporterTests.swift */,
 			);
 			path = MDHubTests;
 			sourceTree = "<group>";
@@ -282,6 +299,7 @@
 				E10000000000000000000007 /* marked.min.js */,
 				E10000000000000000000008 /* highlight.min.js */,
 				E10000000000000000000009 /* tex-svg.js */,
+				E10000000000000000000011 /* mermaid.min.js */,
 			);
 			path = JS;
 			sourceTree = "<group>";
@@ -400,6 +418,7 @@
 				E20000000000000000000007 /* marked.min.js in Resources */,
 				E20000000000000000000008 /* highlight.min.js in Resources */,
 				E20000000000000000000009 /* tex-svg.js in Resources */,
+				E20000000000000000000011 /* mermaid.min.js in Resources */,
 				E20000000000000000000010 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -443,6 +462,10 @@
 				F2000000000000000000000F /* ExcelImportSheet.swift in Sources */,
 				F20000000000000000000011 /* TOCHeadingExtractor.swift in Sources */,
 				F20000000000000000000013 /* SidebarTOCView.swift in Sources */,
+				F20000000000000000000014 /* DocxParser.swift in Sources */,
+				F20000000000000000000015 /* DocxMarkdownConverter.swift in Sources */,
+				F20000000000000000000016 /* DocxImporter.swift in Sources */,
+				F20000000000000000000017 /* DocxImportSheet.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -459,6 +482,7 @@
 				F2000000000000000000000B /* DocxExporterTests.swift in Sources */,
 				F20000000000000000000010 /* ExcelImporterTests.swift in Sources */,
 				F20000000000000000000012 /* TOCHeadingExtractorTests.swift in Sources */,
+				F20000000000000000000018 /* DocxImporterTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

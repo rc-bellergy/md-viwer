@@ -181,6 +181,7 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
         XCTAssertNotNil(bundle.url(forResource: "marked.min", withExtension: "js"))
         XCTAssertNotNil(bundle.url(forResource: "highlight.min", withExtension: "js"))
         XCTAssertNotNil(bundle.url(forResource: "tex-svg", withExtension: "js"))
+        XCTAssertNotNil(bundle.url(forResource: "mermaid.min", withExtension: "js"))
     }
 
     @MainActor
@@ -745,5 +746,64 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
         let parsedSVG = PreviewController.parseDataURL(svgURL)
         XCTAssertEqual(parsedSVG?.mimeType, "image/svg+xml")
         XCTAssertEqual(String(data: parsedSVG?.data ?? Data(), encoding: .utf8), "<svg></svg>")
+    }
+
+    @MainActor
+    func testPreviewControllerRendersMermaidDiagramInWebView() async throws {
+        let suiteName = "PreviewControllerMermaidTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = AppSettings(userDefaults: defaults)
+        let controller = PreviewController()
+        let config = WKWebViewConfiguration()
+        let handler = LocalImageSchemeHandler(
+            documentDirectoryProvider: { nil },
+            authorizedFoldersProvider: { settings.authorizedFolders }
+        )
+        config.setURLSchemeHandler(handler, forURLScheme: LocalImageSchemeHandler.scheme)
+
+        let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: config)
+        controller.attach(webView: webView)
+        controller.loadShellIfNeeded()
+
+        let loadedExpectation = XCTestExpectation(description: "Preview shell loads")
+        let pollTask = Task {
+            for _ in 0..<100 {
+                if controller.isShellLoaded {
+                    loadedExpectation.fulfill()
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+        }
+        await fulfillment(of: [loadedExpectation], timeout: 6.0)
+        pollTask.cancel()
+
+        controller.applyThemeAndLayout(settings: settings)
+        let markdown = """
+        # Architecture
+
+        ```mermaid
+        flowchart LR
+            Users["Web Users & Admins\\n(IoTER Portal & Reports)"]
+            Schools["99 Schools (Edge)\\n~60,000+ IoT Devices\\n(15-min Telemetry)"]
+            EdgeBuf["Edge Gateway Buffer\\nStore-and-Forward\\nPreserves Timestamps\\nControlled Resend"]
+            Users --> Schools
+            Schools --> EdgeBuf
+        ```
+        """
+        controller.scheduleRender(markdown: markdown, settings: settings)
+        await controller.flushRender()
+
+        let svgCount = try await webView.evaluateJavaScript(
+            "document.querySelectorAll('#content .mermaid-block svg').length"
+        ) as? Int ?? 0
+        let sourceLine = try await webView.evaluateJavaScript(
+            "document.querySelector('#content .mermaid-block')?.getAttribute('data-source-line')"
+        ) as? String
+
+        XCTAssertEqual(svgCount, 1)
+        XCTAssertEqual(sourceLine, "3")
     }
 }

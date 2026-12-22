@@ -12,6 +12,10 @@ struct ImportExcelActionKey: FocusedValueKey {
     typealias Value = () -> Void
 }
 
+struct ImportDocxActionKey: FocusedValueKey {
+    typealias Value = () -> Void
+}
+
 struct FindActionKey: FocusedValueKey {
     typealias Value = (NSTextFinder.Action) -> Void
 }
@@ -40,6 +44,11 @@ extension FocusedValues {
         set { self[ImportExcelActionKey.self] = newValue }
     }
 
+    var importDocxAction: (() -> Void)? {
+        get { self[ImportDocxActionKey.self] }
+        set { self[ImportDocxActionKey.self] = newValue }
+    }
+
     var findAction: ((NSTextFinder.Action) -> Void)? {
         get { self[FindActionKey.self] }
         set { self[FindActionKey.self] = newValue }
@@ -60,6 +69,7 @@ struct FocusedDocumentCommands: Commands {
     @FocusedValue(\.exportPDFAction) private var exportAction
     @FocusedValue(\.exportDocxAction) private var exportDocxAction
     @FocusedValue(\.importExcelAction) private var importExcelAction
+    @FocusedValue(\.importDocxAction) private var importDocxAction
     @FocusedValue(\.findAction) private var findAction
     @FocusedValue(\.reloadDocumentAction) private var reloadDocumentAction
     @FocusedValue(\.toggleSidebarAction) private var toggleSidebarAction
@@ -74,6 +84,12 @@ struct FocusedDocumentCommands: Commands {
         }
 
         CommandGroup(after: .importExport) {
+            Button("Import Word (.docx)…") {
+                importDocxAction?()
+            }
+            .keyboardShortcut("i", modifiers: [.command, .option])
+            .disabled(importDocxAction == nil)
+
             Button("Import Excel (.xlsx)…") {
                 importExcelAction?()
             }
