@@ -712,4 +712,90 @@ final class DocxImporterTests: XCTestCase {
         let reimported = try DocxParser.parse(url: exportedDocxURL)
         XCTAssertEqual(reimported.summary.imageCount, 1)
     }
+
+    func testDocxMarkdownConverterEscapesRawHTMLAndBlocksDangerousHyperlinks() throws {
+        let stylesXML = """
+        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+          <w:style w:type="paragraph" w:styleId="Heading1">
+            <w:name w:val="heading 1"/>
+          </w:style>
+          <w:style w:type="paragraph" w:styleId="Code">
+            <w:name w:val="Code"/>
+            <w:rPr><w:rFonts w:ascii="Menlo" w:hAnsi="Menlo"/></w:rPr>
+          </w:style>
+          <w:style w:type="character" w:styleId="CodeChar">
+            <w:name w:val="Code Char"/>
+            <w:rPr><w:rFonts w:ascii="Menlo" w:hAnsi="Menlo"/></w:rPr>
+          </w:style>
+        </w:styles>
+        """
+
+        let relsXML = """
+        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+          <Relationship Id="rIdJS" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="javascript:alert(1)" TargetMode="External"/>
+          <Relationship Id="rIdFile" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="file:///System/Applications/Calculator.app" TargetMode="External"/>
+          <Relationship Id="rIdParen" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.com/path(1)&lt;x&gt;" TargetMode="External"/>
+        </Relationships>
+        """
+
+        let bodyXML = """
+        <w:p>
+          <w:pPr><w:pStyle w:val="Heading1"/></w:pPr>
+          <w:r><w:t>Heading &lt;img src=x onerror=alert(1)&gt;</w:t></w:r>
+        </w:p>
+        <w:p>
+          <w:r><w:t xml:space="preserve">Body \\&lt;script&gt;evil()&lt;/script&gt; and </w:t></w:r>
+          <w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:t>&lt;b&gt;2&lt;/b&gt;</w:t></w:r>
+          <w:r><w:t xml:space="preserve"> plus </w:t></w:r>
+          <w:r><w:rPr><w:rStyle w:val="CodeChar"/></w:rPr><w:t>a &lt; b</w:t></w:r>
+        </w:p>
+        <w:p>
+          <w:hyperlink r:id="rIdJS"><w:r><w:t>ClickJS</w:t></w:r></w:hyperlink>
+          <w:r><w:t xml:space="preserve"> </w:t></w:r>
+          <w:hyperlink r:id="rIdFile"><w:r><w:t>OpenCalc</w:t></w:r></w:hyperlink>
+          <w:r><w:t xml:space="preserve"> </w:t></w:r>
+          <w:hyperlink r:id="rIdParen"><w:r><w:t>SafeParen</w:t></w:r></w:hyperlink>
+        </w:p>
+        <w:p>
+          <w:pPr><w:pStyle w:val="Code"/></w:pPr>
+          <w:r><w:t>if x &lt; y { print("&lt;ok&gt;") }</w:t></w:r>
+        </w:p>
+        <w:tbl>
+          <w:tr>
+            <w:tc><w:p><w:r><w:t>Col</w:t></w:r></w:p></w:tc>
+          </w:tr>
+          <w:tr>
+            <w:tc>
+              <w:p><w:r><w:t>&lt;iframe src="https://evil.example"&gt;</w:t></w:r></w:p>
+              <w:p><w:r><w:t>Line 2</w:t></w:r></w:p>
+            </w:tc>
+          </w:tr>
+        </w:tbl>
+        """
+
+        let data = try makeDocxData(bodyXML: bodyXML, stylesXML: stylesXML, relsXML: relsXML)
+        let doc = try DocxParser.parse(data: data, fileName: "XSS.docx")
+        let md = DocxMarkdownConverter.convert(document: doc, options: .defaultOptions(for: doc))
+
+        // Raw HTML tags in user text are escaped
+        XCTAssertFalse(md.contains("<img"))
+        XCTAssertFalse(md.contains("<script"))
+        XCTAssertFalse(md.contains("<iframe"))
+        XCTAssertTrue(md.contains("&lt;img src=x onerror=alert(1)&gt;"))
+        XCTAssertTrue(md.contains(#"\\&lt;script&gt;evil()&lt;/script&gt;"#))
+        // Intentional <sup> and table <br> remain intact while inner text is escaped
+        XCTAssertTrue(md.contains("<sup>&lt;b&gt;2&lt;/b&gt;</sup>"))
+        XCTAssertTrue(md.contains("&lt;iframe src=\"https://evil.example\"&gt;<br>Line 2"))
+        // Inline code and fenced code blocks keep literal < and > without &lt; corruption
+        XCTAssertTrue(md.contains("`a < b`"))
+        XCTAssertTrue(md.contains("if x < y { print(\"<ok>\") }"))
+        // Dangerous schemes stripped to plain text; safe URLs percent-encode parens & angle brackets
+        XCTAssertFalse(md.contains("javascript:"))
+        XCTAssertFalse(md.contains("file://"))
+        XCTAssertTrue(md.contains("ClickJS"))
+        XCTAssertTrue(md.contains("OpenCalc"))
+        XCTAssertTrue(md.contains("[SafeParen](https://example.com/path%281%29%3Cx%3E)"))
+    }
 }

@@ -7,6 +7,7 @@ struct RenderPayload: Encodable, Equatable {
     let enableLaTeX: Bool
     let latexConfig: LaTeXConfig
     let authorizationRevision: Int
+    let allowRemoteImages: Bool
 
     init(
         markdown: String,
@@ -14,7 +15,8 @@ struct RenderPayload: Encodable, Equatable {
         enableTOC: Bool,
         enableLaTeX: Bool,
         latexConfig: LaTeXConfig,
-        authorizationRevision: Int = 0
+        authorizationRevision: Int = 0,
+        allowRemoteImages: Bool = false
     ) {
         self.markdown = markdown
         self.breaks = breaks
@@ -22,6 +24,7 @@ struct RenderPayload: Encodable, Equatable {
         self.enableLaTeX = enableLaTeX
         self.latexConfig = latexConfig
         self.authorizationRevision = authorizationRevision
+        self.allowRemoteImages = allowRemoteImages
     }
 }
 

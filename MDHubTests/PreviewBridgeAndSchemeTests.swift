@@ -360,6 +360,7 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
 
         let coordinator = previewView.makeCoordinator()
         let webView = previewView.makeConfiguredWebView(coordinator: coordinator)
+        XCTAssertFalse(webView.configuration.websiteDataStore.isPersistent)
         webView.frame = NSRect(x: 0, y: 0, width: 700, height: 300)
 
         let loadedExpectation = XCTestExpectation(description: "MarkdownPreviewView shell loads")
@@ -764,16 +765,81 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
         let copiedImages = NSPasteboard.general.readObjects(forClasses: [NSImage.self], options: nil) as? [NSImage]
         XCTAssertEqual(copiedImages?.count, 1)
 
-        // WKUIDelegate createWebViewWith resolves omd-local://
-        let action = MockNavigationAction(navigationType: .other, url: localImageURL)
-        let created = controller.webView(
-            webView,
-            createWebViewWith: WKWebViewConfiguration(),
-            for: action,
-            windowFeatures: WKWindowFeatures()
+        // WKUIDelegate createWebViewWith blocks local file / omd-local / script window.open (M3)
+        // and only opens external http/https/mailto for .linkActivated
+        let countBeforeCreate = openedURLs.count
+        let localWindowOpen = MockNavigationAction(navigationType: .other, url: localImageURL)
+        XCTAssertNil(
+            controller.webView(
+                webView,
+                createWebViewWith: WKWebViewConfiguration(),
+                for: localWindowOpen,
+                windowFeatures: WKWindowFeatures()
+            )
         )
-        XCTAssertNil(created)
-        XCTAssertEqual(openedURLs.last?.standardizedFileURL, imageFile.standardizedFileURL)
+        let fileWindowOpen = MockNavigationAction(
+            navigationType: .linkActivated,
+            url: URL(fileURLWithPath: "/System/Applications/Calculator.app")
+        )
+        XCTAssertNil(
+            controller.webView(
+                webView,
+                createWebViewWith: WKWebViewConfiguration(),
+                for: fileWindowOpen,
+                windowFeatures: WKWindowFeatures()
+            )
+        )
+        let scriptRemoteWindowOpen = MockNavigationAction(navigationType: .other, url: remoteURL)
+        XCTAssertNil(
+            controller.webView(
+                webView,
+                createWebViewWith: WKWebViewConfiguration(),
+                for: scriptRemoteWindowOpen,
+                windowFeatures: WKWindowFeatures()
+            )
+        )
+        XCTAssertEqual(openedURLs.count, countBeforeCreate)
+
+        let userBlankLink = MockNavigationAction(navigationType: .linkActivated, url: remoteURL)
+        XCTAssertNil(
+            controller.webView(
+                webView,
+                createWebViewWith: WKWebViewConfiguration(),
+                for: userBlankLink,
+                windowFeatures: WKWindowFeatures()
+            )
+        )
+        XCTAssertEqual(openedURLs.count, countBeforeCreate + 1)
+        XCTAssertEqual(openedURLs.last, remoteURL)
+
+        // M8: openImage blocks file://, non-image data: MIME types, and script-bearing SVG data: URLs
+        let countBeforeBlockedOpens = openedURLs.count
+        await controller.openImage(url: URL(fileURLWithPath: imageFile.path))
+        let htmlDataURL = URL(string: "data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==")!
+        await controller.openImage(url: htmlDataURL)
+        let rawNoMimeDataURL = URL(string: "data:,hello")!
+        await controller.openImage(url: rawNoMimeDataURL)
+        let evilSVG = Data("<svg xmlns=\"http://www.w3.org/2000/svg\" onload=\"alert(1)\"></svg>".utf8).base64EncodedString()
+        let evilSVGDataURL = URL(string: "data:image/svg+xml;base64,\(evilSVG)")!
+        await controller.openImage(url: evilSVGDataURL)
+        XCTAssertEqual(openedURLs.count, countBeforeBlockedOpens)
+
+        // Benign SVG data: URL is still allowed
+        let cleanSVG = Data("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"></svg>".utf8).base64EncodedString()
+        await controller.openImage(url: URL(string: "data:image/svg+xml;base64,\(cleanSVG)")!)
+        XCTAssertEqual(openedURLs.count, countBeforeBlockedOpens + 1)
+        if let cleanTempSVG = openedURLs.last, cleanTempSVG.isFileURL {
+            XCTAssertEqual(cleanTempSVG.pathExtension, "svg")
+            try? FileManager.default.removeItem(at: cleanTempSVG)
+        }
+
+        // copyImageAddress & copyImage refuse raw file:// and data:text/html
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString("SENTINEL", forType: .string)
+        controller.copyImageAddress(url: URL(fileURLWithPath: imageFile.path))
+        XCTAssertEqual(NSPasteboard.general.string(forType: .string), "SENTINEL")
+        controller.copyImageAddress(url: htmlDataURL)
+        XCTAssertEqual(NSPasteboard.general.string(forType: .string), "SENTINEL")
     }
 
     func testParseDataURLSupportsBase64AndPercentEncodedPayloads() {
@@ -1024,5 +1090,108 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
         XCTAssertEqual(summary["rawLocalWidth"] as? String, "240")
         XCTAssertEqual(summary["hasMath"] as? Bool, true)
         XCTAssertEqual(summary["renderBridgeLocked"] as? Bool, true)
+    }
+
+    @MainActor
+    func testRemoteImagesDefaultDisabledOnlyHTTPSAllowedWhenEnabledAndPlainHTTPBlocked() async throws {
+        let suiteName = "PreviewRemoteImagePolicyTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = AppSettings(userDefaults: defaults)
+        XCTAssertFalse(settings.allowRemoteImages)
+
+        let controller = PreviewController()
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: config)
+        controller.attach(webView: webView)
+        controller.loadShellIfNeeded()
+
+        let loadedExpectation = XCTestExpectation(description: "Preview shell loads for remote image policy test")
+        let pollTask = Task {
+            for _ in 0..<100 {
+                if controller.isShellLoaded {
+                    loadedExpectation.fulfill()
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+        }
+        await fulfillment(of: [loadedExpectation], timeout: 6.0)
+        pollTask.cancel()
+
+        let markdown = """
+        ![HTTPS MD](https://example.invalid/md.png)
+
+        ![HTTP MD](http://example.invalid/plain.png)
+
+        <img id="raw-https" src="https://example.invalid/raw.png" alt="Raw HTTPS">
+        <img id="raw-http" src="http://example.invalid/raw-plain.png" alt="Raw HTTP">
+        """
+
+        // 1. Default (allowRemoteImages == false): neither https:// nor http:// has a src attribute
+        controller.scheduleRender(markdown: markdown, settings: settings)
+        await controller.flushRender()
+
+        let inspectScript = """
+        const imgs = Array.from(document.querySelectorAll('#content img'));
+        return {
+            csp: document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content') || '',
+            items: imgs.map(el => ({
+                alt: el.getAttribute('alt') || '',
+                src: el.getAttribute('src'),
+                blocked: el.getAttribute('data-remote-blocked')
+            }))
+        };
+        """
+
+        let rawDisabled = try await webView.callAsyncJavaScript(
+            inspectScript,
+            arguments: [:],
+            in: nil,
+            contentWorld: .page
+        ) as? [String: Any]
+        let disabledResult = try XCTUnwrap(rawDisabled)
+        let csp = disabledResult["csp"] as? String ?? ""
+        XCTAssertTrue(csp.contains("img-src omd-local: data: https:;"))
+        XCTAssertFalse(csp.contains("http:;"))
+
+        let disabledItems = try XCTUnwrap(disabledResult["items"] as? [[String: Any]])
+        XCTAssertEqual(disabledItems.count, 4)
+        for item in disabledItems {
+            XCTAssertTrue(item["src"] is NSNull, "Expected no src when remote images disabled, got \(item)")
+            XCTAssertEqual(item["blocked"] as? String, "true")
+        }
+
+        // 2. Opt-in (allowRemoteImages == true): https:// is allowed, plaintext http:// remains blocked
+        settings.allowRemoteImages = true
+        controller.scheduleRender(markdown: markdown, settings: settings)
+        await controller.flushRender()
+
+        let rawEnabled = try await webView.callAsyncJavaScript(
+            inspectScript,
+            arguments: [:],
+            in: nil,
+            contentWorld: .page
+        ) as? [String: Any]
+        let enabledResult = try XCTUnwrap(rawEnabled)
+        let enabledItems = try XCTUnwrap(enabledResult["items"] as? [[String: Any]])
+        XCTAssertEqual(enabledItems.count, 4)
+
+        let byAlt = Dictionary(uniqueKeysWithValues: enabledItems.compactMap { dict -> (String, [String: Any])? in
+            guard let alt = dict["alt"] as? String else { return nil }
+            return (alt, dict)
+        })
+
+        XCTAssertEqual(byAlt["HTTPS MD"]?["src"] as? String, "https://example.invalid/md.png")
+        XCTAssertTrue(byAlt["HTTPS MD"]?["blocked"] is NSNull)
+        XCTAssertEqual(byAlt["Raw HTTPS"]?["src"] as? String, "https://example.invalid/raw.png")
+        XCTAssertTrue(byAlt["Raw HTTPS"]?["blocked"] is NSNull)
+
+        XCTAssertTrue(byAlt["HTTP MD"]?["src"] is NSNull)
+        XCTAssertEqual(byAlt["HTTP MD"]?["blocked"] as? String, "true")
+        XCTAssertTrue(byAlt["Raw HTTP"]?["src"] is NSNull)
+        XCTAssertEqual(byAlt["Raw HTTP"]?["blocked"] as? String, "true")
     }
 }

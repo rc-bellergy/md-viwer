@@ -59,13 +59,25 @@ struct XlsxWorkbook: Identifiable, Equatable {
 }
 
 enum XlsxParser {
+    static let maxRows = 1_048_576
+    static let maxColumns = 16_384
+    static let maxCellsPerWorksheet = 100_000
+    static let maxCellsPerWorkbook = 200_000
+    static let maxMaterializedCellsPerWorksheet = 500_000
+    static let maxMergedRangesPerWorksheet = 10_000
+    static let maxSharedStrings = 200_000
+
     static func parse(url: URL) throws -> XlsxWorkbook {
-        let data = try Data(contentsOf: url)
-        return try parse(data: data, fileName: url.lastPathComponent)
+        let archive = try ZipArchive(contentsOf: url)
+        return try parse(archive: archive, fileName: url.lastPathComponent)
     }
 
     static func parse(data: Data, fileName: String = "Workbook.xlsx") throws -> XlsxWorkbook {
         let archive = try ZipArchive(data: data)
+        return try parse(archive: archive, fileName: fileName)
+    }
+
+    private static func parse(archive: ZipArchive, fileName: String) throws -> XlsxWorkbook {
 
         guard let workbookData = archive.data(for: "xl/workbook.xml") else {
             throw XlsxParserError.invalidWorkbook("Missing xl/workbook.xml.")
@@ -98,6 +110,7 @@ enum XlsxParser {
         }
 
         var parsedSheets: [XlsxSheet] = []
+        var totalWorkbookCells = 0
         for (index, sheetMeta) in workbookInfo.sheets.enumerated() {
             let sheetPath: String
             if let relID = sheetMeta.relationshipID, let target = relsMap[relID] {
@@ -110,12 +123,16 @@ enum XlsxParser {
                 continue
             }
 
+            let remainingCellBudget = max(0, maxCellsPerWorkbook - totalWorkbookCells)
+            let sheetCellLimit = min(maxCellsPerWorksheet, remainingCellBudget)
             let parsed = try parseWorksheetXML(
                 sheetData,
                 sharedStrings: sharedStrings,
                 styles: styles,
-                use1904DateSystem: workbookInfo.use1904DateSystem
+                use1904DateSystem: workbookInfo.use1904DateSystem,
+                maxPopulatedCells: sheetCellLimit
             )
+            totalWorkbookCells += parsed.populatedCellCount
 
             parsedSheets.append(
                 XlsxSheet(
@@ -138,7 +155,7 @@ enum XlsxParser {
 
     static func parseCellReference(_ ref: String) -> (row: Int, col: Int)? {
         let trimmed = ref.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        guard !trimmed.isEmpty else { return nil }
+        guard !trimmed.isEmpty, trimmed.utf8.count <= 32 else { return nil }
 
         var col = 0
         var rowDigits = ""
@@ -147,8 +164,14 @@ enum XlsxParser {
         for scalar in trimmed.unicodeScalars {
             if scalar.value >= 65 && scalar.value <= 90 && !seenDigit {
                 col = col * 26 + Int(scalar.value - 64)
+                if col > maxColumns {
+                    return nil
+                }
             } else if scalar.value >= 48 && scalar.value <= 57 {
                 seenDigit = true
+                if rowDigits.utf8.count >= 8 {
+                    return nil
+                }
                 rowDigits.unicodeScalars.append(scalar)
             } else if scalar == "$" {
                 continue
@@ -157,7 +180,9 @@ enum XlsxParser {
             }
         }
 
-        guard col > 0, let rowOneBased = Int(rowDigits), rowOneBased > 0 else {
+        guard col >= 1, col <= maxColumns,
+              let rowOneBased = Int(rowDigits),
+              rowOneBased >= 1, rowOneBased <= maxRows else {
             return nil
         }
 
@@ -167,7 +192,13 @@ enum XlsxParser {
     static func parseCellRange(_ ref: String) -> XlsxCellRange? {
         let parts = ref.split(separator: ":", maxSplits: 1).map(String.init)
         guard let start = parseCellReference(parts[0]) else { return nil }
-        let end = parts.count > 1 ? (parseCellReference(parts[1]) ?? start) : start
+        let end: (row: Int, col: Int)
+        if parts.count > 1 {
+            guard let parsedEnd = parseCellReference(parts[1]) else { return nil }
+            end = parsedEnd
+        } else {
+            end = start
+        }
         return XlsxCellRange(
             startRow: min(start.row, end.row),
             startCol: min(start.col, end.col),
@@ -283,6 +314,7 @@ enum XlsxParser {
             var inText = false
             var phoneticDepth = 0
             var currentSI = ""
+            var limitError: XlsxParserError?
 
             func parser(
                 _ parser: XMLParser,
@@ -293,6 +325,11 @@ enum XlsxParser {
             ) {
                 switch XlsxParser.localElementName(elementName) {
                 case "si":
+                    if strings.count >= XlsxParser.maxSharedStrings {
+                        limitError = .invalidWorkbook("Shared string table exceeds limit (\(XlsxParser.maxSharedStrings)).")
+                        parser.abortParsing()
+                        return
+                    }
                     inSI = true
                     currentSI = ""
                 case "rPh":
@@ -334,7 +371,18 @@ enum XlsxParser {
         }
 
         let delegate = Delegate()
-        try runXMLParser(data: data, delegate: delegate, context: "xl/sharedStrings.xml")
+        let parser = XMLParser(data: data)
+        parser.delegate = delegate
+        parser.shouldProcessNamespaces = false
+        parser.shouldReportNamespacePrefixes = false
+        let ok = parser.parse()
+        if let limitError = delegate.limitError {
+            throw limitError
+        }
+        if !ok {
+            let reason = parser.parserError?.localizedDescription ?? "Malformed XML"
+            throw XlsxParserError.xmlParsingFailed("xl/sharedStrings.xml: \(reason)")
+        }
         return delegate.strings
     }
 
@@ -463,23 +511,27 @@ enum XlsxParser {
     private struct ParsedWorksheet {
         let rows: [[String]]
         let mergedRanges: [XlsxCellRange]
+        let populatedCellCount: Int
     }
 
     private static func parseWorksheetXML(
         _ data: Data,
         sharedStrings: [String],
         styles: XlsxStyles,
-        use1904DateSystem: Bool
+        use1904DateSystem: Bool,
+        maxPopulatedCells: Int
     ) throws -> ParsedWorksheet {
         final class Delegate: NSObject, XMLParserDelegate {
             let sharedStrings: [String]
             let styles: XlsxStyles
             let use1904DateSystem: Bool
+            let maxPopulatedCells: Int
 
             var rowMap: [Int: [Int: String]] = [:]
-            var maxRowIndex = -1
+            var populatedCellCount = 0
             var maxColIndex = -1
             var mergedRanges: [XlsxCellRange] = []
+            var limitError: XlsxParserError?
 
             var currentRowIndex = -1
             var currentColIndex = -1
@@ -492,10 +544,16 @@ enum XlsxParser {
             var valueBuffer = ""
             var inlineBuffer = ""
 
-            init(sharedStrings: [String], styles: XlsxStyles, use1904DateSystem: Bool) {
+            init(
+                sharedStrings: [String],
+                styles: XlsxStyles,
+                use1904DateSystem: Bool,
+                maxPopulatedCells: Int
+            ) {
                 self.sharedStrings = sharedStrings
                 self.styles = styles
                 self.use1904DateSystem = use1904DateSystem
+                self.maxPopulatedCells = maxPopulatedCells
             }
 
             func parser(
@@ -507,10 +565,29 @@ enum XlsxParser {
             ) {
                 switch XlsxParser.localElementName(elementName) {
                 case "row":
-                    if let rAttr = attributeDict["r"], let rowOneBased = Int(rAttr), rowOneBased > 0 {
+                    if let rAttr = attributeDict["r"] {
+                        let trimmed = rAttr.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard trimmed.utf8.count <= 8,
+                              let rowOneBased = Int(trimmed),
+                              rowOneBased >= 1,
+                              rowOneBased <= XlsxParser.maxRows else {
+                            limitError = .invalidWorkbook(
+                                "Worksheet row index \"\(rAttr)\" exceeds Excel limit (\(XlsxParser.maxRows))."
+                            )
+                            parser.abortParsing()
+                            return
+                        }
                         currentRowIndex = rowOneBased - 1
                     } else {
-                        currentRowIndex += 1
+                        let nextRow = currentRowIndex + 1
+                        guard nextRow < XlsxParser.maxRows else {
+                            limitError = .invalidWorkbook(
+                                "Worksheet exceeds Excel row limit (\(XlsxParser.maxRows))."
+                            )
+                            parser.abortParsing()
+                            return
+                        }
+                        currentRowIndex = nextRow
                     }
                     currentColIndex = -1
 
@@ -524,11 +601,29 @@ enum XlsxParser {
                     inInlineString = false
                     inInlineText = false
 
-                    if let ref = attributeDict["r"], let parsed = XlsxParser.parseCellReference(ref) {
+                    if let ref = attributeDict["r"] {
+                        guard let parsed = XlsxParser.parseCellReference(ref) else {
+                            limitError = .invalidWorkbook(
+                                "Cell reference \"\(ref)\" is invalid or exceeds Excel limits."
+                            )
+                            parser.abortParsing()
+                            return
+                        }
                         currentRowIndex = parsed.row
                         currentColIndex = parsed.col
                     } else {
-                        currentColIndex += 1
+                        if currentRowIndex < 0 {
+                            currentRowIndex = 0
+                        }
+                        let nextCol = currentColIndex + 1
+                        guard nextCol < XlsxParser.maxColumns else {
+                            limitError = .invalidWorkbook(
+                                "Worksheet exceeds Excel column limit (\(XlsxParser.maxColumns))."
+                            )
+                            parser.abortParsing()
+                            return
+                        }
+                        currentColIndex = nextCol
                     }
 
                 case "v":
@@ -547,8 +642,17 @@ enum XlsxParser {
                     }
 
                 case "mergeCell":
-                    if let ref = attributeDict["ref"], let range = XlsxParser.parseCellRange(ref) {
-                        mergedRanges.append(range)
+                    if let ref = attributeDict["ref"] {
+                        guard let range = XlsxParser.parseCellRange(ref) else {
+                            limitError = .invalidWorkbook(
+                                "Merged cell range \"\(ref)\" is invalid or exceeds Excel limits."
+                            )
+                            parser.abortParsing()
+                            return
+                        }
+                        if mergedRanges.count < XlsxParser.maxMergedRangesPerWorksheet {
+                            mergedRanges.append(range)
+                        }
                     }
 
                 default:
@@ -581,8 +685,18 @@ enum XlsxParser {
                     if inCell, currentRowIndex >= 0, currentColIndex >= 0 {
                         let resolved = resolveCellValue()
                         if !resolved.isEmpty {
+                            let isNewCell = rowMap[currentRowIndex]?[currentColIndex] == nil
+                            if isNewCell {
+                                if populatedCellCount >= maxPopulatedCells {
+                                    limitError = .invalidWorkbook(
+                                        "Workbook exceeds maximum supported cell count (\(XlsxParser.maxCellsPerWorkbook))."
+                                    )
+                                    parser.abortParsing()
+                                    return
+                                }
+                                populatedCellCount += 1
+                            }
                             rowMap[currentRowIndex, default: [:]][currentColIndex] = resolved
-                            if currentRowIndex > maxRowIndex { maxRowIndex = currentRowIndex }
                             if currentColIndex > maxColIndex { maxColIndex = currentColIndex }
                         }
                     }
@@ -635,29 +749,95 @@ enum XlsxParser {
         let delegate = Delegate(
             sharedStrings: sharedStrings,
             styles: styles,
-            use1904DateSystem: use1904DateSystem
+            use1904DateSystem: use1904DateSystem,
+            maxPopulatedCells: maxPopulatedCells
         )
-        try runXMLParser(data: data, delegate: delegate, context: "worksheet")
-
-        guard delegate.maxRowIndex >= 0, delegate.maxColIndex >= 0 else {
-            return ParsedWorksheet(rows: [], mergedRanges: delegate.mergedRanges)
+        let parser = XMLParser(data: data)
+        parser.delegate = delegate
+        parser.shouldProcessNamespaces = false
+        parser.shouldReportNamespacePrefixes = false
+        let parsedOK = parser.parse()
+        if let limitError = delegate.limitError {
+            throw limitError
+        }
+        if !parsedOK {
+            let reason = parser.parserError?.localizedDescription ?? "Malformed XML"
+            throw XlsxParserError.xmlParsingFailed("worksheet: \(reason)")
         }
 
-        let colCount = delegate.maxColIndex + 1
-        var denseRows: [[String]] = []
-        denseRows.reserveCapacity(delegate.maxRowIndex + 1)
+        guard !delegate.rowMap.isEmpty, delegate.maxColIndex >= 0 else {
+            return ParsedWorksheet(
+                rows: [],
+                mergedRanges: delegate.mergedRanges,
+                populatedCellCount: 0
+            )
+        }
 
-        for rowIdx in 0...delegate.maxRowIndex {
+        let sortedRowIndices = delegate.rowMap.keys.sorted()
+        var populatedColSet = Set<Int>()
+        for cols in delegate.rowMap.values {
+            populatedColSet.formUnion(cols.keys)
+        }
+        let sortedPopulatedCols = populatedColSet.sorted()
+        guard let maxPopulatedCol = sortedPopulatedCols.last else {
+            return ParsedWorksheet(
+                rows: [],
+                mergedRanges: delegate.mergedRanges,
+                populatedCellCount: 0
+            )
+        }
+
+        let naturalColCount = maxPopulatedCol + 1
+        let shouldCompactColumns = naturalColCount > 64
+            || sortedRowIndices.count * naturalColCount > maxMaterializedCellsPerWorksheet
+
+        let colCount: Int
+        let colRemap: [Int: Int]?
+        if shouldCompactColumns {
+            colCount = sortedPopulatedCols.count
+            var map: [Int: Int] = [:]
+            map.reserveCapacity(sortedPopulatedCols.count)
+            for (compactIdx, originalCol) in sortedPopulatedCols.enumerated() {
+                map[originalCol] = compactIdx
+            }
+            colRemap = map
+        } else {
+            colCount = naturalColCount
+            colRemap = nil
+        }
+
+        guard sortedRowIndices.count * colCount <= maxMaterializedCellsPerWorksheet else {
+            throw XlsxParserError.invalidWorkbook(
+                "Worksheet grid (\(sortedRowIndices.count) × \(colCount)) exceeds safe import limits."
+            )
+        }
+
+        var sparseRows: [[String]] = []
+        sparseRows.reserveCapacity(sortedRowIndices.count)
+
+        for rowIdx in sortedRowIndices {
             var row = [String](repeating: "", count: colCount)
             if let cols = delegate.rowMap[rowIdx] {
-                for (colIdx, value) in cols where colIdx < colCount {
-                    row[colIdx] = value
+                if let colRemap {
+                    for (colIdx, value) in cols {
+                        if let mapped = colRemap[colIdx] {
+                            row[mapped] = value
+                        }
+                    }
+                } else {
+                    for (colIdx, value) in cols where colIdx < colCount {
+                        row[colIdx] = value
+                    }
                 }
             }
-            denseRows.append(row)
+            sparseRows.append(row)
         }
 
-        return ParsedWorksheet(rows: denseRows, mergedRanges: delegate.mergedRanges)
+        return ParsedWorksheet(
+            rows: sparseRows,
+            mergedRanges: delegate.mergedRanges,
+            populatedCellCount: delegate.populatedCellCount
+        )
     }
 
     // MARK: - Formatting & XML Helpers

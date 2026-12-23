@@ -80,6 +80,7 @@ final class AppSettings: ObservableObject {
         static let enableLaTeX = "enableLaTeX"
         static let singleNewlineBreaks = "singleNewlineBreaks"
         static let enableTOC = "enableTOC"
+        static let allowRemoteImages = "allowRemoteImages"
         static let autocorrectOrderedList = "autocorrectOrderedList"
         static let perCharacterUndo = "perCharacterUndo"
         static let selectedThemeID = "selectedThemeID"
@@ -106,6 +107,7 @@ final class AppSettings: ObservableObject {
     @AppStorage var enableLaTeX: Bool
     @AppStorage var singleNewlineBreaks: Bool
     @AppStorage var enableTOC: Bool
+    @AppStorage var allowRemoteImages: Bool
     @AppStorage var autocorrectOrderedList: Bool
     @AppStorage var perCharacterUndo: Bool
     @AppStorage var selectedThemeID: String
@@ -137,6 +139,7 @@ final class AppSettings: ObservableObject {
         _enableLaTeX = AppStorage(wrappedValue: true, Keys.enableLaTeX, store: userDefaults)
         _singleNewlineBreaks = AppStorage(wrappedValue: true, Keys.singleNewlineBreaks, store: userDefaults)
         _enableTOC = AppStorage(wrappedValue: true, Keys.enableTOC, store: userDefaults)
+        _allowRemoteImages = AppStorage(wrappedValue: false, Keys.allowRemoteImages, store: userDefaults)
         _autocorrectOrderedList = AppStorage(wrappedValue: true, Keys.autocorrectOrderedList, store: userDefaults)
         _perCharacterUndo = AppStorage(wrappedValue: true, Keys.perCharacterUndo, store: userDefaults)
         _selectedThemeID = AppStorage(wrappedValue: "one-teal", Keys.selectedThemeID, store: userDefaults)

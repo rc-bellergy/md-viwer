@@ -8,6 +8,7 @@ enum ZipArchiveError: LocalizedError {
     case compressionFailed(String)
     case crcMismatch(String)
     case entryNotFound(String)
+    case resourceLimitExceeded(String)
 
     var errorDescription: String? {
         switch self {
@@ -23,6 +24,8 @@ enum ZipArchiveError: LocalizedError {
             return "CRC-32 checksum mismatch for entry \"\(name)\"."
         case .entryNotFound(let name):
             return "Required archive entry \"\(name)\" was not found."
+        case .resourceLimitExceeded(let detail):
+            return "Archive exceeds safety limits: \(detail)"
         }
     }
 }
@@ -30,6 +33,20 @@ enum ZipArchiveError: LocalizedError {
 /// Pure-Swift, App-Sandbox-safe ZIP archive reader and writer tailored for OOXML (.docx / .dotx).
 /// Uses Apple's Compression framework (`COMPRESSION_ZLIB` raw deflate/inflate) and IEEE 802.3 CRC-32.
 struct ZipArchive {
+    struct Limits: Equatable {
+        var maxArchiveSize: Int
+        var maxEntries: Int
+        var maxSingleEntryUncompressedSize: Int
+        var maxTotalUncompressedSize: Int
+
+        static let `default` = Limits(
+            maxArchiveSize: 128 * 1024 * 1024,
+            maxEntries: 4_096,
+            maxSingleEntryUncompressedSize: 64 * 1024 * 1024,
+            maxTotalUncompressedSize: 256 * 1024 * 1024
+        )
+    }
+
     struct Entry {
         let name: String
         var data: Data
@@ -52,14 +69,21 @@ struct ZipArchive {
         self.orderedNames = names
     }
 
-    init(data: Data) throws {
-        let parsed = try Self.parseArchive(data: data)
+    init(data: Data, limits: Limits = .default) throws {
+        let parsed = try Self.parseArchive(data: data, limits: limits)
         self.init(entries: parsed)
     }
 
-    init(contentsOf url: URL) throws {
+    init(contentsOf url: URL, limits: Limits = .default) throws {
+        if let values = try? url.resourceValues(forKeys: [.fileSizeKey]),
+           let fileSize = values.fileSize,
+           fileSize > limits.maxArchiveSize {
+            throw ZipArchiveError.resourceLimitExceeded(
+                "Archive file size (\(fileSize) bytes) exceeds limit (\(limits.maxArchiveSize) bytes)."
+            )
+        }
         let data = try Data(contentsOf: url)
-        try self.init(data: data)
+        try self.init(data: data, limits: limits)
     }
 
     func data(for name: String) -> Data? {
@@ -169,7 +193,12 @@ struct ZipArchive {
 
     // MARK: - Parsing
 
-    private static func parseArchive(data: Data) throws -> [Entry] {
+    private static func parseArchive(data: Data, limits: Limits) throws -> [Entry] {
+        guard data.count <= limits.maxArchiveSize else {
+            throw ZipArchiveError.resourceLimitExceeded(
+                "Archive size (\(data.count) bytes) exceeds limit (\(limits.maxArchiveSize) bytes)."
+            )
+        }
         guard data.count >= 22 else {
             throw ZipArchiveError.invalidArchive
         }
@@ -194,19 +223,27 @@ struct ZipArchive {
         }
 
         let totalEntries = Int(data.readUInt16LE(at: eocd + 10))
+        guard totalEntries <= limits.maxEntries else {
+            throw ZipArchiveError.resourceLimitExceeded(
+                "Entry count (\(totalEntries)) exceeds limit (\(limits.maxEntries))."
+            )
+        }
+
         let cdSize = Int(data.readUInt32LE(at: eocd + 12))
         let cdOffset = Int(data.readUInt32LE(at: eocd + 16))
 
-        guard cdOffset >= 0, cdSize >= 0, cdOffset + cdSize <= eocd else {
+        guard cdOffset >= 0, cdSize >= 0, cdOffset <= eocd - cdSize else {
             throw ZipArchiveError.invalidArchive
         }
 
         var result: [Entry] = []
-        result.reserveCapacity(totalEntries)
+        result.reserveCapacity(min(totalEntries, 256))
+        var totalUncompressedBytes = 0
 
         var pos = cdOffset
+        let cdEnd = cdOffset + cdSize
         for _ in 0..<totalEntries {
-            guard pos + 46 <= cdOffset + cdSize,
+            guard pos <= cdEnd - 46,
                   data.readUInt32LE(at: pos) == 0x02014B50 else {
                 throw ZipArchiveError.invalidArchive
             }
@@ -222,7 +259,7 @@ struct ZipArchive {
 
             let nameStart = pos + 46
             let nameEnd = nameStart + nameLength
-            guard nameEnd + extraLength + commentLength <= cdOffset + cdSize else {
+            guard nameEnd + extraLength + commentLength <= cdEnd else {
                 throw ZipArchiveError.invalidArchive
             }
 
@@ -238,7 +275,22 @@ struct ZipArchive {
                 continue
             }
 
-            guard localHeaderOffset + 30 <= data.count,
+            guard uncompressedSize >= 0,
+                  uncompressedSize <= limits.maxSingleEntryUncompressedSize else {
+                throw ZipArchiveError.resourceLimitExceeded(
+                    "Entry \"\(name)\" uncompressed size (\(uncompressedSize) bytes) exceeds limit (\(limits.maxSingleEntryUncompressedSize) bytes)."
+                )
+            }
+
+            let remainingTotalBudget = limits.maxTotalUncompressedSize - totalUncompressedBytes
+            guard uncompressedSize <= remainingTotalBudget else {
+                throw ZipArchiveError.resourceLimitExceeded(
+                    "Total uncompressed archive size exceeds limit (\(limits.maxTotalUncompressedSize) bytes)."
+                )
+            }
+
+            guard localHeaderOffset >= 0,
+                  localHeaderOffset <= data.count - 30,
                   data.readUInt32LE(at: localHeaderOffset) == 0x04034B50 else {
                 throw ZipArchiveError.invalidArchive
             }
@@ -246,21 +298,27 @@ struct ZipArchive {
             let localNameLen = Int(data.readUInt16LE(at: localHeaderOffset + 26))
             let localExtraLen = Int(data.readUInt16LE(at: localHeaderOffset + 28))
             let payloadStart = localHeaderOffset + 30 + localNameLen + localExtraLen
-            let payloadEnd = payloadStart + compressedSize
-
-            guard payloadStart >= 0, payloadEnd <= data.count else {
+            guard compressedSize >= 0,
+                  payloadStart >= 0,
+                  payloadStart <= data.count - compressedSize else {
                 throw ZipArchiveError.invalidArchive
             }
+            let payloadEnd = payloadStart + compressedSize
 
             let compressedData = data.subdata(in: payloadStart..<payloadEnd)
             let uncompressedData: Data
             switch method {
             case 0:
+                guard compressedSize == uncompressedSize else {
+                    throw ZipArchiveError.decompressionFailed(name)
+                }
                 uncompressedData = compressedData
             case 8:
+                let maxEntryBudget = min(limits.maxSingleEntryUncompressedSize, remainingTotalBudget)
                 uncompressedData = try inflateRaw(
                     compressedData,
                     expectedSize: uncompressedSize,
+                    maxOutputSize: maxEntryBudget,
                     entryName: name
                 )
             default:
@@ -275,6 +333,7 @@ struct ZipArchive {
                 throw ZipArchiveError.crcMismatch(name)
             }
 
+            totalUncompressedBytes += uncompressedData.count
             result.append(Entry(name: name, data: uncompressedData, compress: method == 8))
         }
 
@@ -312,11 +371,21 @@ struct ZipArchive {
         }
     }
 
-    private static func inflateRaw(_ data: Data, expectedSize: Int, entryName: String) throws -> Data {
-        if expectedSize == 0 {
-            return Data()
+    private static func inflateRaw(
+        _ data: Data,
+        expectedSize: Int,
+        maxOutputSize: Int,
+        entryName: String
+    ) throws -> Data {
+        guard expectedSize >= 0, expectedSize <= maxOutputSize else {
+            throw ZipArchiveError.resourceLimitExceeded(
+                "Entry \"\(entryName)\" exceeds maximum uncompressed size."
+            )
         }
         if data.isEmpty {
+            if expectedSize == 0 {
+                return Data()
+            }
             throw ZipArchiveError.decompressionFailed(entryName)
         }
 
@@ -325,22 +394,68 @@ struct ZipArchive {
                 throw ZipArchiveError.decompressionFailed(entryName)
             }
 
-            let dstCapacity = max(expectedSize, 64)
-            var dstBuffer = [UInt8](repeating: 0, count: dstCapacity)
-            let decodedCount = compression_decode_buffer(
-                &dstBuffer,
-                dstCapacity,
-                srcPtr,
-                data.count,
-                nil,
-                COMPRESSION_ZLIB
-            )
+            let streamPtr = UnsafeMutablePointer<compression_stream>.allocate(capacity: 1)
+            defer { streamPtr.deallocate() }
 
-            guard decodedCount == expectedSize else {
+            var status = compression_stream_init(streamPtr, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB)
+            guard status != COMPRESSION_STATUS_ERROR else {
+                throw ZipArchiveError.decompressionFailed(entryName)
+            }
+            defer { compression_stream_destroy(streamPtr) }
+
+            streamPtr.pointee.src_ptr = srcPtr
+            streamPtr.pointee.src_size = data.count
+
+            let chunkSize = min(64 * 1024, max(expectedSize, 1) + 1)
+            var chunk = [UInt8](repeating: 0, count: chunkSize)
+            var output = Data()
+            let initialReserve = min(expectedSize, min(64 * 1024, max(data.count * 4, 256)))
+            if initialReserve > 0 {
+                output.reserveCapacity(initialReserve)
+            }
+
+            while true {
+                let produced: Int = chunk.withUnsafeMutableBufferPointer { dstBuf in
+                    guard let dstBase = dstBuf.baseAddress else { return -1 }
+                    streamPtr.pointee.dst_ptr = dstBase
+                    streamPtr.pointee.dst_size = chunkSize
+                    status = compression_stream_process(
+                        streamPtr,
+                        Int32(COMPRESSION_STREAM_FINALIZE.rawValue)
+                    )
+                    return chunkSize - streamPtr.pointee.dst_size
+                }
+
+                if produced < 0 || status == COMPRESSION_STATUS_ERROR {
+                    throw ZipArchiveError.decompressionFailed(entryName)
+                }
+
+                if produced > 0 {
+                    if output.count + produced > maxOutputSize {
+                        throw ZipArchiveError.resourceLimitExceeded(
+                            "Entry \"\(entryName)\" decompressed past safety limit."
+                        )
+                    }
+                    if output.count + produced > expectedSize {
+                        throw ZipArchiveError.decompressionFailed(entryName)
+                    }
+                    output.append(chunk, count: produced)
+                }
+
+                if status == COMPRESSION_STATUS_END {
+                    break
+                }
+
+                if produced == 0 && streamPtr.pointee.src_size == 0 {
+                    throw ZipArchiveError.decompressionFailed(entryName)
+                }
+            }
+
+            guard output.count == expectedSize else {
                 throw ZipArchiveError.decompressionFailed(entryName)
             }
 
-            return Data(bytes: dstBuffer, count: decodedCount)
+            return output
         }
     }
 

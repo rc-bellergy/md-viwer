@@ -12,6 +12,7 @@
     let mermaidRenderCounter = 0;
     let domPurifyConfigured = false;
     let activeSanitizeAuthRev = 0;
+    let activeAllowRemoteImages = false;
 
     const FORBIDDEN_TAGS = [
         'style', 'script', 'form', 'button', 'textarea', 'select', 'option', 'optgroup',
@@ -21,9 +22,23 @@
     ];
 
     const ALLOWED_URI_PATTERN = /^(?:(?:https?|mailto|omd-local):|data:image\/|#|(?:[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$)))/i;
-    const SAFE_IMAGE_SRC_PATTERN = /^(?:omd-local:\/\/(?:doc|abs)\b|https?:\/\/|data:image\/(?:png|jpe?g|gif|webp|svg\+xml|bmp|tiff|x-icon|vnd\.microsoft\.icon|heic|heif|avif)[;,])/i;
+    const SAFE_LOCAL_OR_DATA_IMAGE_SRC_PATTERN = /^(?:omd-local:\/\/(?:doc|abs)\b|data:image\/(?:png|jpe?g|gif|webp|svg\+xml|bmp|tiff|x-icon|vnd\.microsoft\.icon|heic|heif|avif)[;,])/i;
     const DANGEROUS_HREF_SCHEME_PATTERN = /^(?:javascript|vbscript|data|file|omd-local|blob):/i;
     const DANGEROUS_STYLE_PATTERN = /(?:url\s*\(|expression\s*\(|@import|javascript\s*:|-moz-binding)/i;
+
+    function classifyImageSrc(src, allowRemoteImages) {
+        if (!src) return 'rejected';
+        if (SAFE_LOCAL_OR_DATA_IMAGE_SRC_PATTERN.test(src)) {
+            return 'allowed';
+        }
+        if (/^https:\/\//i.test(src)) {
+            return allowRemoteImages ? 'allowed' : 'blocked-remote';
+        }
+        if (/^http:\/\//i.test(src)) {
+            return 'blocked-remote';
+        }
+        return 'rejected';
+    }
 
     function escapeHTML(str) {
         return String(str)
@@ -358,10 +373,16 @@
                 const rawSrc = node.getAttribute('src');
                 if (rawSrc) {
                     const rewritten = rewriteImageURL(rawSrc, activeSanitizeAuthRev);
-                    if (SAFE_IMAGE_SRC_PATTERN.test(rewritten)) {
+                    const status = classifyImageSrc(rewritten, activeAllowRemoteImages);
+                    if (status === 'allowed') {
                         node.setAttribute('src', rewritten);
+                        node.removeAttribute('data-remote-blocked');
+                    } else if (status === 'blocked-remote') {
+                        node.removeAttribute('src');
+                        node.setAttribute('data-remote-blocked', 'true');
                     } else {
                         node.removeAttribute('src');
+                        node.removeAttribute('data-remote-blocked');
                     }
                 }
             }
@@ -389,11 +410,12 @@
         return true;
     }
 
-    function sanitizeRenderedHTML(rawHTML, authRev) {
+    function sanitizeRenderedHTML(rawHTML, authRev, allowRemoteImages) {
         if (!ensureDOMPurifyConfigured()) {
             return '<pre>' + escapeHTML(rawHTML) + '</pre>';
         }
         activeSanitizeAuthRev = Number(authRev) || 0;
+        activeAllowRemoteImages = Boolean(allowRemoteImages);
         return window.DOMPurify.sanitize(rawHTML, {
             USE_PROFILES: { html: true },
             ALLOW_DATA_ATTR: true,
@@ -546,6 +568,7 @@
         const breaks = Boolean(payload && payload.breaks);
         const latexConfig = (payload && payload.latexConfig) || {};
         const authRev = (payload && payload.authorizationRevision) || 0;
+        const allowRemoteImages = Boolean(payload && payload.allowRemoteImages);
 
         const protectedResult = enableLaTeX
             ? protectMathBlocks(markdown, latexConfig)
@@ -558,7 +581,17 @@
         renderer.image = function (href, title, text) {
             const rewritten = rewriteImageURL(href, authRev);
             if (!rewritten) return escapeHTML(text || '');
-            let tag = '<img src="' + escapeHTML(rewritten) + '" alt="' + escapeHTML(text || '') + '"';
+            const status = classifyImageSrc(rewritten, allowRemoteImages);
+            if (status === 'rejected') {
+                return escapeHTML(text || '');
+            }
+            let tag = '<img';
+            if (status === 'allowed') {
+                tag += ' src="' + escapeHTML(rewritten) + '"';
+            } else {
+                tag += ' data-remote-blocked="true"';
+            }
+            tag += ' alt="' + escapeHTML(text || '') + '"';
             if (title) {
                 tag += ' title="' + escapeHTML(title) + '"';
             }
@@ -609,7 +642,7 @@
             ? restoreMathBlocks(renderedBlocks, protectedResult.placeholders, latexConfig.customMacros)
             : renderedBlocks;
 
-        const sanitizedHTML = sanitizeRenderedHTML(withMathHTML, authRev);
+        const sanitizedHTML = sanitizeRenderedHTML(withMathHTML, authRev, allowRemoteImages);
 
         contentEl.className = 'omd-no-math';
         contentEl.innerHTML = sanitizedHTML;
