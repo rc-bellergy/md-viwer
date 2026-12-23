@@ -26,6 +26,7 @@ struct MarkdownPreviewView: NSViewRepresentable {
         coordinator.authorizedFolders = settings.authorizedFolders
 
         let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
         let schemeHandler = LocalImageSchemeHandler(
             documentDirectoryProvider: { [weak coordinator] in
                 coordinator?.documentDirectory
@@ -76,6 +77,7 @@ struct MarkdownPreviewView: NSViewRepresentable {
             singleNewlineBreaks: settings.singleNewlineBreaks,
             enableTOC: settings.enableTOC,
             enableLaTeX: settings.enableLaTeX,
+            allowRemoteImages: settings.allowRemoteImages,
             latexConfig: settings.latexConfig,
             documentDirectory: coordinator.documentDirectory,
             authorizedFolders: coordinator.authorizedFolders,
@@ -111,6 +113,7 @@ struct MarkdownPreviewView: NSViewRepresentable {
         let singleNewlineBreaks: Bool
         let enableTOC: Bool
         let enableLaTeX: Bool
+        let allowRemoteImages: Bool
         let latexConfig: LaTeXConfig
         let documentDirectory: URL?
         let authorizedFolders: [URL]

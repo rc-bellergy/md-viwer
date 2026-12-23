@@ -143,6 +143,7 @@ private struct GeneralPreferencesTab: View {
 
                             Toggle("Single Newline Breaks", isOn: $settings.singleNewlineBreaks)
                             Toggle("Table of Contents (TOC)", isOn: $settings.enableTOC)
+                            Toggle("Allow Remote Images (HTTPS)", isOn: $settings.allowRemoteImages)
                             Toggle("Autocorrect Ordered List", isOn: $settings.autocorrectOrderedList)
                             Toggle("Undo and Redo records every typing character", isOn: $settings.perCharacterUndo)
                         }

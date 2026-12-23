@@ -21,6 +21,7 @@ final class AppSettingsAndThemeTests: XCTestCase {
         XCTAssertTrue(settings.enableLaTeX)
         XCTAssertTrue(settings.singleNewlineBreaks)
         XCTAssertTrue(settings.enableTOC)
+        XCTAssertFalse(settings.allowRemoteImages)
         XCTAssertTrue(settings.autocorrectOrderedList)
         XCTAssertTrue(settings.perCharacterUndo)
         XCTAssertEqual(settings.selectedThemeID, "one-teal")

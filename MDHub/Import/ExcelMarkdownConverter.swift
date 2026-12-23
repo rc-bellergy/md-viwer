@@ -101,7 +101,7 @@ enum ExcelMarkdownConverter {
             blocks.append("# \(sanitizeInlineHeading(sheet.name))")
             if options.includeBannerRows && !structure.bannerRows.isEmpty {
                 let quoteLines = structure.bannerRows.enumerated().map { idx, text -> String in
-                    let clean = collapseToSingleLine(text)
+                    let clean = escapeHTMLAngleBrackets(collapseToSingleLine(text))
                     return idx == 0 ? "> **\(clean)**" : "> \(clean)"
                 }
                 blocks.append(quoteLines.joined(separator: "\n"))
@@ -110,7 +110,9 @@ enum ExcelMarkdownConverter {
             if options.includeBannerRows && !structure.bannerRows.isEmpty {
                 blocks.append("# \(sanitizeInlineHeading(structure.bannerRows[0]))")
                 if structure.bannerRows.count > 1 {
-                    let subBanners = structure.bannerRows.dropFirst().map { "> \(collapseToSingleLine($0))" }
+                    let subBanners = structure.bannerRows.dropFirst().map {
+                        "> \(escapeHTMLAngleBrackets(collapseToSingleLine($0)))"
+                    }
                     blocks.append(subBanners.joined(separator: "\n"))
                 }
             } else {
@@ -341,13 +343,13 @@ enum ExcelMarkdownConverter {
     }
 
     private static func formatPointFormField(header: String, value: String) -> String {
-        let label = "**\(header):**"
+        let label = "**\(escapeHTMLAngleBrackets(header)):**"
         guard !value.isEmpty else {
             return "- \(label) —"
         }
 
         if !value.contains("\n") {
-            return "- \(label) \(value)"
+            return "- \(label) \(escapeHTMLAngleBrackets(value))"
         }
 
         let rawLines = value.components(separatedBy: "\n")
@@ -370,14 +372,14 @@ enum ExcelMarkdownConverter {
                 if !bodyLines.isEmpty && !previousWasBlank && !previousWasBullet {
                     bodyLines.append("")
                 }
-                bodyLines.append("  - \(bulletBody)")
+                bodyLines.append("  - \(escapeHTMLAngleBrackets(bulletBody))")
                 previousWasBlank = false
                 previousWasBullet = true
             } else {
                 if !bodyLines.isEmpty && !previousWasBlank && previousWasBullet {
                     bodyLines.append("")
                 }
-                bodyLines.append("  \(trimmed)")
+                bodyLines.append("  \(escapeHTMLAngleBrackets(trimmed))")
                 previousWasBlank = false
                 previousWasBullet = false
             }
@@ -420,12 +422,35 @@ enum ExcelMarkdownConverter {
     private static func escapeTableCell(_ text: String) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "" }
-        return trimmed
+        return escapeHTMLAngleBrackets(trimmed)
             .replacingOccurrences(of: "|", with: "\\|")
             .replacingOccurrences(of: "\n", with: "<br>")
     }
 
     // MARK: - String Helpers
+
+    private static func escapeHTMLAngleBrackets(_ text: String) -> String {
+        guard text.contains("<") || text.contains(">") else { return text }
+        var output = ""
+        output.reserveCapacity(text.count + 8)
+        var consecutiveBackslashes = 0
+        for ch in text {
+            if ch == "\\" {
+                consecutiveBackslashes += 1
+                output.append(ch)
+            } else if ch == "<" || ch == ">" {
+                if consecutiveBackslashes % 2 == 1 {
+                    output.append("\\")
+                }
+                output.append(ch == "<" ? "&lt;" : "&gt;")
+                consecutiveBackslashes = 0
+            } else {
+                consecutiveBackslashes = 0
+                output.append(ch)
+            }
+        }
+        return output
+    }
 
     private static func collapseToSingleLine(_ text: String) -> String {
         text
@@ -435,7 +460,7 @@ enum ExcelMarkdownConverter {
     }
 
     private static func sanitizeInlineHeading(_ text: String) -> String {
-        collapseToSingleLine(text)
+        escapeHTMLAngleBrackets(collapseToSingleLine(text))
     }
 
     private static func firstMeaningfulLine(of text: String) -> String {

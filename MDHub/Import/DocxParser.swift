@@ -135,8 +135,13 @@ enum DocxParser {
     ]
 
     static func parse(url: URL) throws -> DocxDocument {
-        let data = try Data(contentsOf: url)
-        return try parse(data: data, fileName: url.lastPathComponent)
+        let archive: ZipArchive
+        do {
+            archive = try ZipArchive(contentsOf: url)
+        } catch {
+            throw DocxParserError.invalidArchive(error.localizedDescription)
+        }
+        return try parse(archive: archive, fileName: url.lastPathComponent)
     }
 
     static func parse(data: Data, fileName: String = "Document.docx") throws -> DocxDocument {
@@ -146,6 +151,10 @@ enum DocxParser {
         } catch {
             throw DocxParserError.invalidArchive(error.localizedDescription)
         }
+        return try parse(archive: archive, fileName: fileName)
+    }
+
+    private static func parse(archive: ZipArchive, fileName: String) throws -> DocxDocument {
 
         let lookup = ArchiveLookup(archive: archive)
         let mainDocumentPath = resolveMainDocumentPath(in: lookup) ?? "word/document.xml"

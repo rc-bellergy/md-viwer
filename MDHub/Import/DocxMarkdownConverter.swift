@@ -385,11 +385,12 @@ enum DocxMarkdownConverter {
                     inTableCell: inTableCell,
                     stripUniformBold: stripUniformBold
                 ).trimmingCharacters(in: .whitespacesAndNewlines)
-                let finalLabel = label.isEmpty ? url : label
-                let formattedURL = (url.contains(" ") || url.contains("(") || url.contains(")"))
-                    ? "<\(url)>"
-                    : url
-                output.append("[\(finalLabel)](\(formattedURL))")
+                let finalLabel = label.isEmpty ? escapeHTMLAngleBrackets(url) : label
+                if let safeURL = sanitizeHyperlinkDestination(url) {
+                    output.append("[\(finalLabel)](\(safeURL))")
+                } else {
+                    output.append(finalLabel)
+                }
 
             case .image(let mediaID, let altText):
                 if let imageMarkdown = renderImage(mediaID: mediaID, altText: altText, state: state) {
@@ -406,18 +407,23 @@ enum DocxMarkdownConverter {
                 let trimmed = latex.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !trimmed.isEmpty else { continue }
                 if state.options.convertMathToLaTeX {
+                    let safeLatex = trimmed.replacingOccurrences(
+                        of: #"<(?=[A-Za-z/!?])"#,
+                        with: "< ",
+                        options: .regularExpression
+                    )
                     if isDisplay && !inTableCell {
                         if !output.isEmpty && !output.hasSuffix("\n") {
                             output.append("\n")
                         }
-                        output.append("$$\n\(trimmed)\n$$")
+                        output.append("$$\n\(safeLatex)\n$$")
                     } else if isDisplay {
-                        output.append("$$\(trimmed)$$")
+                        output.append("$$\(safeLatex)$$")
                     } else {
-                        output.append("$\(trimmed)$")
+                        output.append("$\(safeLatex)$")
                     }
                 } else {
-                    output.append(trimmed)
+                    output.append(escapeHTMLAngleBrackets(trimmed))
                 }
             }
         }
@@ -472,20 +478,21 @@ enum DocxMarkdownConverter {
         preserveFormatting: Bool
     ) -> String {
         guard !text.isEmpty else { return "" }
-        guard preserveFormatting else { return text }
+        guard preserveFormatting else { return escapeHTMLAngleBrackets(text) }
 
         let hasAnyStyle = style.bold || style.italic || style.strikethrough
             || style.code || style.superscript || style.subscriptText
-        guard hasAnyStyle else { return text }
+        guard hasAnyStyle else { return escapeHTMLAngleBrackets(text) }
 
         // Split leading & trailing horizontal whitespace so Markdown markers wrap tight around non-space content
         let (leadingWS, core, trailingWS) = splitOuterWhitespace(text)
         guard !core.isEmpty else { return text }
 
-        var formatted = core
-
+        var formatted: String
         if style.code {
-            formatted = wrapInlineCode(formatted)
+            formatted = wrapInlineCode(core)
+        } else {
+            formatted = escapeHTMLAngleBrackets(core)
         }
 
         if style.bold && style.italic {
@@ -559,12 +566,14 @@ enum DocxMarkdownConverter {
             return nil
         }
 
-        let cleanAlt = altText
-            .replacingOccurrences(of: "\r\n", with: " ")
-            .replacingOccurrences(of: "\n", with: " ")
-            .replacingOccurrences(of: "[", with: "\\[")
-            .replacingOccurrences(of: "]", with: "\\]")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanAlt = escapeHTMLAngleBrackets(
+            altText
+                .replacingOccurrences(of: "\r\n", with: " ")
+                .replacingOccurrences(of: "\n", with: " ")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+        .replacingOccurrences(of: "[", with: "\\[")
+        .replacingOccurrences(of: "]", with: "\\]")
 
         switch state.options.imageMode {
         case .extractToAssetsFolder:
@@ -582,7 +591,7 @@ enum DocxMarkdownConverter {
             let joinedPath = normalizedPrefix.isEmpty
                 ? mediaItem.suggestedFileName
                 : "\(normalizedPrefix)/\(mediaItem.suggestedFileName)"
-            let escapedPath = joinedPath.replacingOccurrences(of: " ", with: "%20")
+            let escapedPath = escapeMarkdownLinkDestination(joinedPath)
             return "![\(cleanAlt)](\(escapedPath))"
 
         case .embedBase64:
@@ -648,6 +657,59 @@ enum DocxMarkdownConverter {
     }
 
     // MARK: - Helpers
+
+    private static func escapeHTMLAngleBrackets(_ text: String) -> String {
+        guard text.contains("<") || text.contains(">") else { return text }
+        var output = ""
+        output.reserveCapacity(text.count + 8)
+        var consecutiveBackslashes = 0
+        for ch in text {
+            if ch == "\\" {
+                consecutiveBackslashes += 1
+                output.append(ch)
+            } else if ch == "<" || ch == ">" {
+                if consecutiveBackslashes % 2 == 1 {
+                    output.append("\\")
+                }
+                output.append(ch == "<" ? "&lt;" : "&gt;")
+                consecutiveBackslashes = 0
+            } else {
+                consecutiveBackslashes = 0
+                output.append(ch)
+            }
+        }
+        return output
+    }
+
+    private static func escapeMarkdownLinkDestination(_ raw: String) -> String {
+        raw
+            .replacingOccurrences(of: "\r", with: "")
+            .replacingOccurrences(of: "\n", with: "")
+            .replacingOccurrences(of: " ", with: "%20")
+            .replacingOccurrences(of: "(", with: "%28")
+            .replacingOccurrences(of: ")", with: "%29")
+            .replacingOccurrences(of: "<", with: "%3C")
+            .replacingOccurrences(of: ">", with: "%3E")
+    }
+
+    private static func sanitizeHyperlinkDestination(_ rawURL: String) -> String? {
+        let trimmed = rawURL
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .filter { ch in
+                guard let scalar = ch.unicodeScalars.first, ch.unicodeScalars.count == 1 else { return true }
+                return scalar.value >= 0x20 && scalar.value != 0x7F
+            }
+        guard !trimmed.isEmpty else { return nil }
+
+        let lower = trimmed.lowercased()
+        let isAllowed = lower.hasPrefix("https://")
+            || lower.hasPrefix("http://")
+            || lower.hasPrefix("mailto:")
+            || lower.hasPrefix("#")
+        guard isAllowed else { return nil }
+
+        return escapeMarkdownLinkDestination(trimmed)
+    }
 
     private static func trimEmptyOuterLines(_ lines: [String]) -> [String] {
         var result = lines

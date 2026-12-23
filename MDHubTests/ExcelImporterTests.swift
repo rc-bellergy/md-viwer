@@ -300,4 +300,184 @@ final class ExcelImporterTests: XCTestCase {
         XCTAssertFalse(onlyBeta.contains("# Alpha"))
         XCTAssertTrue(onlyBeta.contains("# Beta"))
     }
+
+    // MARK: - Security Regressions (M5, M6, M7)
+
+    func testZipArchiveBlocksSpoofedLargeHeaderEntryCountAndStreamingDeflateBombs() throws {
+        // 1. Spoofed 384 MiB uncompressed size in Central Directory on a tiny archive (M5 PoC)
+        var baseArchive = ZipArchive()
+        baseArchive.setData(Data(repeating: 0x41, count: 128), for: "payload.txt", compress: true)
+        var spoofedData = try baseArchive.encode()
+
+        // Locate Central Directory signature 0x02014B50 and patch uncompressedSize (+24) to 384 MiB
+        var cdOffset: Int?
+        for i in 0..<(spoofedData.count - 4) {
+            if spoofedData[i] == 0x50,
+               spoofedData[i + 1] == 0x4B,
+               spoofedData[i + 2] == 0x01,
+               spoofedData[i + 3] == 0x02 {
+                cdOffset = i
+                break
+            }
+        }
+        let cdPos = try XCTUnwrap(cdOffset)
+        let hugeSize: UInt32 = 384 * 1024 * 1024
+        spoofedData[cdPos + 24] = UInt8(hugeSize & 0xFF)
+        spoofedData[cdPos + 25] = UInt8((hugeSize >> 8) & 0xFF)
+        spoofedData[cdPos + 26] = UInt8((hugeSize >> 16) & 0xFF)
+        spoofedData[cdPos + 27] = UInt8((hugeSize >> 24) & 0xFF)
+
+        XCTAssertThrowsError(try ZipArchive(data: spoofedData)) { error in
+            guard case ZipArchiveError.resourceLimitExceeded = error else {
+                return XCTFail("Expected ZipArchiveError.resourceLimitExceeded, got \(error)")
+            }
+        }
+
+        // 2. Custom tight limits: enforce entry count, single-entry limit, and total uncompressed budget
+        var multiArchive = ZipArchive()
+        let block = Data(repeating: 0x5A, count: 32 * 1024)
+        multiArchive.setData(block, for: "a.bin", compress: true)
+        multiArchive.setData(block, for: "b.bin", compress: true)
+        multiArchive.setData(block, for: "c.bin", compress: true)
+        let multiData = try multiArchive.encode()
+
+        let entryCountLimit = ZipArchive.Limits(
+            maxArchiveSize: 1024 * 1024,
+            maxEntries: 2,
+            maxSingleEntryUncompressedSize: 128 * 1024,
+            maxTotalUncompressedSize: 256 * 1024
+        )
+        XCTAssertThrowsError(try ZipArchive(data: multiData, limits: entryCountLimit)) { error in
+            guard case ZipArchiveError.resourceLimitExceeded = error else {
+                return XCTFail("Expected entry count limit error, got \(error)")
+            }
+        }
+
+        let totalBudgetLimit = ZipArchive.Limits(
+            maxArchiveSize: 1024 * 1024,
+            maxEntries: 16,
+            maxSingleEntryUncompressedSize: 64 * 1024,
+            maxTotalUncompressedSize: 80 * 1024
+        )
+        XCTAssertThrowsError(try ZipArchive(data: multiData, limits: totalBudgetLimit)) { error in
+            guard case ZipArchiveError.resourceLimitExceeded = error else {
+                return XCTFail("Expected total uncompressed size limit error, got \(error)")
+            }
+        }
+
+        // 3. Deflate stream that lies in Central Directory (claims 1 KiB, actually expands to 32 KiB)
+        var lyingData = multiData
+        var firstCD: Int?
+        for i in 0..<(lyingData.count - 4) {
+            if lyingData[i] == 0x50,
+               lyingData[i + 1] == 0x4B,
+               lyingData[i + 2] == 0x01,
+               lyingData[i + 3] == 0x02 {
+                firstCD = i
+                break
+            }
+        }
+        let lyingCDPos = try XCTUnwrap(firstCD)
+        let claimedSmall: UInt32 = 1024
+        lyingData[lyingCDPos + 24] = UInt8(claimedSmall & 0xFF)
+        lyingData[lyingCDPos + 25] = UInt8((claimedSmall >> 8) & 0xFF)
+        lyingData[lyingCDPos + 26] = 0
+        lyingData[lyingCDPos + 27] = 0
+        XCTAssertThrowsError(try ZipArchive(data: lyingData))
+    }
+
+    func testXlsxParserRejectsOverflowAndOutOfBoundsCellsAndCompactsSparseLegalGrid() throws {
+        // Overflow & out-of-bounds references (M6)
+        XCTAssertNil(XlsxParser.parseCellReference("AAAAAAAAAAAAAAA1"))
+        XCTAssertNil(XlsxParser.parseCellReference("XFE1"))
+        XCTAssertNil(XlsxParser.parseCellReference("A1048577"))
+        XCTAssertNil(XlsxParser.parseCellReference("A200000000"))
+        XCTAssertNil(XlsxParser.parseCellReference("XFD99999999999"))
+
+        // Max legal Excel coordinate (XFD1048576)
+        let maxLegal = XlsxParser.parseCellReference("XFD1048576")
+        XCTAssertEqual(maxLegal?.row, 1_048_575)
+        XCTAssertEqual(maxLegal?.col, 16_383)
+
+        // Malicious worksheet with A200000000 must fail fast
+        let outOfBoundsRowXML = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+          <sheetData>
+            <row r="200000000"><c r="A200000000" t="inlineStr"><is><t>boom</t></is></c></row>
+          </sheetData>
+        </worksheet>
+        """
+        let badRowData = try makeXlsxData(sheets: [(name: "Evil", xml: outOfBoundsRowXML)])
+        XCTAssertThrowsError(try XlsxParser.parse(data: badRowData))
+
+        // Malicious worksheet with integer-overflow column reference must not crash and must fail fast
+        let overflowColXML = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+          <sheetData>
+            <row r="1"><c r="AAAAAAAAAAAAAAA1" t="inlineStr"><is><t>boom</t></is></c></row>
+          </sheetData>
+        </worksheet>
+        """
+        let badColData = try makeXlsxData(sheets: [(name: "Overflow", xml: overflowColXML)])
+        XCTAssertThrowsError(try XlsxParser.parse(data: badColData))
+
+        // Sparse legal boundary coordinates (A1 + XFD1048576) must compact without allocating dense 1M x 16K matrix
+        let sparseLegalXML = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+          <sheetData>
+            <row r="1">
+              <c r="A1" t="inlineStr"><is><t>HeaderA</t></is></c>
+              <c r="XFD1" t="inlineStr"><is><t>HeaderFar</t></is></c>
+            </row>
+            <row r="1048576">
+              <c r="A1048576" t="inlineStr"><is><t>ValA</t></is></c>
+              <c r="XFD1048576" t="inlineStr"><is><t>ValFar</t></is></c>
+            </row>
+          </sheetData>
+        </worksheet>
+        """
+        let sparseData = try makeXlsxData(sheets: [(name: "Sparse", xml: sparseLegalXML)])
+        let workbook = try XlsxParser.parse(data: sparseData)
+        XCTAssertEqual(workbook.sheets[0].rows.count, 2)
+        XCTAssertEqual(workbook.sheets[0].rows[0], ["HeaderA", "HeaderFar"])
+        XCTAssertEqual(workbook.sheets[0].rows[1], ["ValA", "ValFar"])
+    }
+
+    func testExcelMarkdownConverterEscapesRawHTMLInPointFormAndTables() {
+        let xssImg = #"<img src=x onerror="alert(1)">"#
+        let backslashTag = #"\<script>alert(2)</script>"#
+        let sheet = XlsxSheet(
+            id: 0,
+            name: "Sheet <script>",
+            rows: [
+                ["Banner <b>bold</b>"],
+                ["Title <svg>", "Notes <iframe>"],
+                ["Row1 " + xssImg, "Line1 " + xssImg + "\n• Bullet " + backslashTag]
+            ],
+            mergedRanges: []
+        )
+        let workbook = XlsxWorkbook(fileName: "Evil.xlsx", sheets: [sheet])
+
+        var pointOptions = ExcelConversionOptions.defaultOptions(for: workbook)
+        pointOptions.style = .pointForm
+        let pointMD = ExcelMarkdownConverter.convert(workbook: workbook, options: pointOptions)
+        XCTAssertFalse(pointMD.contains("<img"))
+        XCTAssertFalse(pointMD.contains("<script"))
+        XCTAssertFalse(pointMD.contains("<svg"))
+        XCTAssertFalse(pointMD.contains("<iframe"))
+        XCTAssertTrue(pointMD.contains("&lt;img src=x"))
+        XCTAssertTrue(pointMD.contains(#"\\&lt;script&gt;"#))
+
+        var tableOptions = ExcelConversionOptions.defaultOptions(for: workbook)
+        tableOptions.style = .table
+        let tableMD = ExcelMarkdownConverter.convert(workbook: workbook, options: tableOptions)
+        XCTAssertFalse(tableMD.contains("<img"))
+        XCTAssertFalse(tableMD.contains("<script"))
+        // Intentional <br> for intra-cell newlines must still be emitted
+        XCTAssertTrue(tableMD.contains("<br>"))
+        XCTAssertTrue(tableMD.contains("&lt;img src=x"))
+    }
 }

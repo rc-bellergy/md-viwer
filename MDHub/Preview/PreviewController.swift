@@ -73,7 +73,8 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
             enableTOC: settings.enableTOC,
             enableLaTeX: settings.enableLaTeX,
             latexConfig: settings.latexConfig,
-            authorizationRevision: settings.authorizationRevision
+            authorizationRevision: settings.authorizationRevision,
+            allowRemoteImages: settings.allowRemoteImages
         )
         pendingRenderPayload = payload
         debounceTask?.cancel()
@@ -291,8 +292,11 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
         for navigationAction: WKNavigationAction,
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
-        if let url = navigationAction.request.url {
-            openURLInExternalApp(url)
+        if navigationAction.navigationType == .linkActivated,
+           let url = navigationAction.request.url,
+           let scheme = url.scheme?.lowercased(),
+           scheme == "http" || scheme == "https" || scheme == "mailto" {
+            openExternalURL(url)
         }
         return nil
     }
@@ -415,12 +419,17 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
     }
 
     func openImage(url: URL) async {
-        if url.scheme?.lowercased() == "data" {
-            guard let parsed = Self.parseDataURL(url) else {
+        let scheme = url.scheme?.lowercased()
+        if scheme == "data" {
+            guard let parsed = Self.parseDataURL(url),
+                  let ext = Self.supportedImageExtension(forMIMEType: parsed.mimeType) else {
                 NSSound.beep()
                 return
             }
-            let ext = Self.fileExtension(forMIMEType: parsed.mimeType) ?? "png"
+            if ext == "svg", Self.svgContainsActiveContent(parsed.data) {
+                NSSound.beep()
+                return
+            }
             let tempURL = FileManager.default.temporaryDirectory
                 .appendingPathComponent("MDHub-Image-\(UUID().uuidString).\(ext)")
             do {
@@ -429,6 +438,11 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
             } catch {
                 NSSound.beep()
             }
+            return
+        }
+
+        if scheme == "mailto" {
+            NSSound.beep()
             return
         }
 
@@ -473,15 +487,26 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
     }
 
     func copyImageAddress(url: URL) {
+        let scheme = url.scheme?.lowercased()
         let address: String
-        if url.scheme?.lowercased() == LocalImageSchemeHandler.scheme {
+        if scheme == LocalImageSchemeHandler.scheme {
             guard let resolved = localImageSchemeHandler?.resolveURL(for: url) else {
                 NSSound.beep()
                 return
             }
             address = resolved.path
-        } else {
+        } else if scheme == "https" || scheme == "http" {
             address = url.absoluteString
+        } else if scheme == "data" {
+            guard let parsed = Self.parseDataURL(url),
+                  Self.supportedImageExtension(forMIMEType: parsed.mimeType) != nil else {
+                NSSound.beep()
+                return
+            }
+            address = url.absoluteString
+        } else {
+            NSSound.beep()
+            return
         }
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
@@ -498,7 +523,7 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
             openExternalURL(resolved)
             return true
         }
-        if scheme == "http" || scheme == "https" || scheme == "mailto" || scheme == "file" {
+        if scheme == "http" || scheme == "https" || scheme == "mailto" {
             openExternalURL(url)
             return true
         }
@@ -560,14 +585,18 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
         }
 
         if scheme == "data" {
-            guard let parsed = Self.parseDataURL(url) else { return nil }
-            let ext = Self.fileExtension(forMIMEType: parsed.mimeType) ?? "png"
+            guard let parsed = Self.parseDataURL(url),
+                  let ext = Self.supportedImageExtension(forMIMEType: parsed.mimeType) else {
+                return nil
+            }
             let base = Self.sanitizedFilenameBase(alt, fallback: "image")
             return (parsed.data, "\(base).\(ext)", ext)
         }
 
         if scheme == "http" || scheme == "https" {
-            guard let (data, response) = try? await URLSession.shared.data(from: url) else {
+            let maxRemoteImageBytes = 32 * 1024 * 1024
+            guard let (data, response) = try? await URLSession.shared.data(from: url),
+                  data.count <= maxRemoteImageBytes else {
                 return nil
             }
             if let httpResponse = response as? HTTPURLResponse,
@@ -575,25 +604,19 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
                 return nil
             }
             let rawName = response.suggestedFilename ?? url.lastPathComponent
-            let cleanName = (rawName.isEmpty || rawName == "/") ? "image" : rawName
+            let cleanName = (rawName.isEmpty || rawName == "/") ? "image" : (rawName as NSString).lastPathComponent
             let extFromName = (cleanName as NSString).pathExtension
-            let extFromMime = Self.fileExtension(forMIMEType: response.mimeType)
-            let finalExt = !extFromName.isEmpty ? extFromName : extFromMime
-            let finalName: String
-            if !extFromName.isEmpty {
-                finalName = cleanName
-            } else if let finalExt {
-                finalName = "\(cleanName).\(finalExt)"
-            } else {
-                finalName = cleanName
+            let validExtFromName: String? = (!extFromName.isEmpty
+                && LocalImageSchemeHandler.supportedImageMIMEType(for: URL(fileURLWithPath: "x.\(extFromName)")) != nil)
+                ? extFromName.lowercased()
+                : nil
+            let extFromMime = Self.supportedImageExtension(forMIMEType: response.mimeType)
+            guard let finalExt = extFromMime ?? validExtFromName else {
+                return nil
             }
-            return (data, finalName, finalExt)
-        }
-
-        if url.isFileURL,
-           let data = try? Data(contentsOf: url.resolvingSymlinksInPath()) {
-            let ext = url.pathExtension.isEmpty ? nil : url.pathExtension
-            return (data, url.lastPathComponent, ext)
+            let basePart = (cleanName as NSString).deletingPathExtension
+            let safeBase = Self.sanitizedFilenameBase(basePart, fallback: "image")
+            return (data, "\(safeBase).\(finalExt)", finalExt)
         }
 
         return nil
@@ -642,24 +665,40 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
         return (Data(decoded.utf8), mimeType)
     }
 
-    private static func fileExtension(forMIMEType mimeType: String?) -> String? {
-        guard let mimeType = mimeType?.lowercased().split(separator: ";").first.map(String.init) else {
+    nonisolated static func supportedImageExtension(forMIMEType mimeType: String?) -> String? {
+        guard let normalized = mimeType?
+            .lowercased()
+            .split(separator: ";")
+            .first
+            .map({ $0.trimmingCharacters(in: .whitespacesAndNewlines) }) else {
             return nil
         }
-        switch mimeType {
+        switch normalized {
         case "image/png": return "png"
-        case "image/jpeg": return "jpg"
+        case "image/jpeg", "image/jpg": return "jpg"
         case "image/gif": return "gif"
         case "image/webp": return "webp"
         case "image/svg+xml": return "svg"
-        case "image/bmp": return "bmp"
+        case "image/bmp", "image/x-ms-bmp": return "bmp"
         case "image/tiff": return "tiff"
-        case "image/x-icon": return "ico"
+        case "image/x-icon", "image/vnd.microsoft.icon": return "ico"
         case "image/heic": return "heic"
+        case "image/heif": return "heif"
         case "image/avif": return "avif"
         default:
-            return UTType(mimeType: mimeType)?.preferredFilenameExtension
+            return nil
         }
+    }
+
+    nonisolated private static func svgContainsActiveContent(_ data: Data) -> Bool {
+        let text = String(data: data, encoding: .utf8)
+            ?? String(data: data, encoding: .isoLatin1)
+            ?? ""
+        if text.isEmpty {
+            return true
+        }
+        let pattern = #"<\s*script\b|<\s*foreignobject\b|javascript\s*:|\bon[a-z]+\s*="#
+        return text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     private static func sanitizedFilenameBase(_ raw: String, fallback: String) -> String {
