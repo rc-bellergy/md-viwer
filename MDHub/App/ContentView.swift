@@ -258,8 +258,19 @@ struct ContentView: View {
             dismissedAuthBanner = false
         }
         .onChange(of: session.documentState) { _, newState in
+            if newState != .editingPlaintext, encryptionSheetRequest == .encryptCurrentNote {
+                encryptionSheetRequest = nil
+            }
             switch newState {
-            case .lockedEncrypted, .emptyWorkspace:
+            case .lockedEncrypted:
+                showingInfoPopover = false
+                pendingExportAction = nil
+                showingReloadConfirmation = false
+                let targetWindow = windowController?.window ?? previewController.webView?.window ?? NSApp.keyWindow
+                if let window = targetWindow, let savePanel = window.attachedSheet as? NSSavePanel {
+                    window.endSheet(savePanel, returnCode: .cancel)
+                }
+            case .emptyWorkspace:
                 showingInfoPopover = false
                 pendingExportAction = nil
                 showingReloadConfirmation = false
@@ -335,6 +346,7 @@ struct ContentView: View {
             EncryptionModalSheetView(
                 session: session,
                 request: request,
+                resolveUnsavedUntitled: resolveUnsavedUntitled,
                 onDismiss: {
                     encryptionSheetRequest = nil
                 }
@@ -588,6 +600,9 @@ struct ContentView: View {
             if let pending = windowController.consumePendingEncryptionSheet() {
                 encryptionSheetRequest = pending
             }
+            if let pendingFile = windowController.consumePendingWorkspaceFileSelection() {
+                handleSidebarFileSelection(pendingFile)
+            }
         } else {
             session.onSanitizeEditorAndPreview = sanitize
         }
@@ -738,12 +753,20 @@ struct ContentView: View {
 
     private func performPDFExport() {
         guard EncryptedExportGuard.canExport(state: session.documentState) else { return }
+        let expectedURL = session.activeFileURL
         if viewMode == .editorOnly {
             previewController.scheduleRender(markdown: session.text, settings: settings)
         }
-        let suggestedName = session.activeFileURL?.deletingPathExtension().lastPathComponent ?? "Untitled"
+        let suggestedName = expectedURL?.deletingPathExtension().lastPathComponent ?? "Untitled"
         Task { @MainActor in
-            await PDFExporter.exportToPDF(controller: previewController, suggestedName: suggestedName)
+            await PDFExporter.exportToPDF(
+                controller: previewController,
+                suggestedName: suggestedName,
+                canProceedBeforeWrite: {
+                    EncryptedExportGuard.canExport(state: session.documentState)
+                        && session.activeFileURL == expectedURL
+                }
+            )
         }
     }
 
@@ -759,17 +782,23 @@ struct ContentView: View {
 
     private func performDocxExport() {
         guard EncryptedExportGuard.canExport(state: session.documentState) else { return }
-        let suggestedName = session.activeFileURL?.deletingPathExtension().lastPathComponent ?? "Untitled"
+        let expectedURL = session.activeFileURL
+        let rootURL = session.rootFolderURL
+        let suggestedName = expectedURL?.deletingPathExtension().lastPathComponent ?? "Untitled"
         let targetWindow = windowController?.window ?? previewController.webView?.window ?? NSApp.keyWindow
         let markdownText = session.text
-        let docURL = session.activeFileURL
         Task { @MainActor in
             await DocxExporter.exportToDocx(
                 markdown: markdownText,
-                documentURL: docURL,
+                documentURL: expectedURL,
                 suggestedName: suggestedName,
                 window: targetWindow,
-                settings: settings
+                settings: settings,
+                workspaceRootURL: rootURL,
+                canProceedBeforeWrite: {
+                    EncryptedExportGuard.canExport(state: session.documentState)
+                        && session.activeFileURL == expectedURL
+                }
             )
         }
     }

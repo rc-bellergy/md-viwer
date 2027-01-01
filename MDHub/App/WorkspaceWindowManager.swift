@@ -13,11 +13,18 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     private var isClosePromptActive = false
     private var editorSanitizer: (() -> Void)?
     private var pendingEncryptionSheet: EncryptionSheetRequest?
+    private var pendingWorkspaceFileSelection: URL?
 
     enum CloseSaveDecision {
         case save
         case dontSave
         case cancel
+    }
+
+    enum PromptCloseOutcome {
+        case savedOrClean
+        case pendingDiscard
+        case cancelled
     }
 
     var onRequestToggleSidebar: (() -> Void)?
@@ -80,6 +87,20 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         let request = pendingEncryptionSheet
         pendingEncryptionSheet = nil
         return request
+    }
+
+    func consumePendingWorkspaceFileSelection() -> URL? {
+        let url = pendingWorkspaceFileSelection
+        pendingWorkspaceFileSelection = nil
+        return url
+    }
+
+    func dispatchWorkspaceFileSelection(_ url: URL) {
+        if let onRequestSelectWorkspaceFile {
+            onRequestSelectWorkspaceFile(url)
+        } else {
+            pendingWorkspaceFileSelection = url
+        }
     }
 
     // MARK: - Menu & Toolbar Actions
@@ -327,7 +348,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         alert.buttons[1].keyEquivalent = "\u{1b}"
         alert.buttons.last?.hasDestructiveAction = true
 
-        let response = await alert.beginSheetModal(for: window)
+        let sheetHost = window.attachedSheet ?? window
+        let response = await alert.beginSheetModal(for: sheetHost)
         switch response {
         case .alertFirstButtonReturn:
             let suggestedName = session.activeFileURL?.lastPathComponent ?? "Untitled.md"
@@ -372,9 +394,9 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    func promptToSaveBeforeClosingOrQuitting() async -> Bool {
+    func resolveCloseDecisionForClosingOrQuitting() async -> PromptCloseOutcome {
         guard needsCloseConfirmationPrompt(), let window else {
-            return saveAutomaticallyIfDiskBackedInWorkspace()
+            return saveAutomaticallyIfDiskBackedInWorkspace() ? .savedOrClean : .cancelled
         }
 
         let decision: CloseSaveDecision
@@ -409,29 +431,40 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             if session.activeFileURL != nil {
                 do {
                     try session.saveActiveDocument()
-                    return true
+                    return .savedOrClean
                 } catch {
                     presentErrorAlert(title: "Unable to Save File", message: error.localizedDescription)
-                    return false
+                    return .cancelled
                 }
             }
             guard let destinationURL = await presentPlaintextSavePanelSheet(suggestedName: "Untitled.md") else {
-                return false
+                return .cancelled
             }
             do {
                 try session.saveActiveDocument(destinationURLIfUntitled: destinationURL)
                 refreshFolderTreeIfNeeded(for: destinationURL)
-                return true
+                return .savedOrClean
             } catch {
                 presentErrorAlert(title: "Unable to Save File", message: error.localizedDescription)
-                return false
+                return .cancelled
             }
 
         case .dontSave:
-            session.discardUnsavedChangesAndLockAll()
-            return true
+            return .pendingDiscard
 
         case .cancel:
+            return .cancelled
+        }
+    }
+
+    func promptToSaveBeforeClosingOrQuitting() async -> Bool {
+        switch await resolveCloseDecisionForClosingOrQuitting() {
+        case .savedOrClean:
+            return true
+        case .pendingDiscard:
+            session.discardUnsavedChangesAndLockAll()
+            return true
+        case .cancelled:
             return false
         }
     }
@@ -599,7 +632,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
 
         let response: NSApplication.ModalResponse
         if let window {
-            response = await panel.beginSheetModal(for: window)
+            let sheetHost = window.attachedSheet ?? window
+            response = await panel.beginSheetModal(for: sheetHost)
         } else {
             response = panel.runModal()
         }
@@ -774,7 +808,7 @@ final class WorkspaceWindowManager: ObservableObject {
             let kind = UTType.workspaceFileKind(for: normalizedFile)
             switch kind {
             case .importableDocx, .importableXlsx:
-                workspaceController.onRequestSelectWorkspaceFile?(normalizedFile)
+                workspaceController.dispatchWorkspaceFileSelection(normalizedFile)
                 return workspaceController
 
             case .other:
@@ -812,6 +846,25 @@ final class WorkspaceWindowManager: ObservableObject {
                     }
                 }
                 return workspaceController
+            }
+
+            // Save any dirty disk-backed active note first so save failures aren't misattributed to normalizedFile.
+            if workspaceController.session.activeFileURL != nil,
+               workspaceController.session.isDirty {
+                switch workspaceController.session.documentState {
+                case .editingPlaintext, .editingEncrypted:
+                    do {
+                        try workspaceController.session.saveActiveDocument()
+                    } catch {
+                        workspaceController.presentErrorAlert(
+                            title: "Unable to Save Current Note",
+                            message: error.localizedDescription
+                        )
+                        return nil
+                    }
+                case .emptyWorkspace, .lockedEncrypted:
+                    break
+                }
             }
 
             do {
@@ -904,14 +957,23 @@ final class WorkspaceWindowManager: ObservableObject {
             }
             defer { self.isTerminationPromptInProgress = false }
 
+            var pendingDiscardControllers: [WorkspaceWindowController] = []
             for controller in controllersNeedingPrompt {
-                let approved = await controller.promptToSaveBeforeClosingOrQuitting()
-                guard approved else {
+                let outcome = await controller.resolveCloseDecisionForClosingOrQuitting()
+                switch outcome {
+                case .savedOrClean:
+                    continue
+                case .pendingDiscard:
+                    pendingDiscardControllers.append(controller)
+                case .cancelled:
                     sender.reply(toApplicationShouldTerminate: false)
                     return
                 }
             }
 
+            for controller in pendingDiscardControllers {
+                controller.session.discardUnsavedChangesAndLockAll()
+            }
             self.lockAllWindowsImmediately()
             sender.reply(toApplicationShouldTerminate: true)
         }

@@ -210,7 +210,8 @@ final class FolderTreeController: ObservableObject {
         }
 
         if fileManager.fileExists(atPath: normalizedDestination.path) {
-            if isSameFile(normalizedSource, normalizedDestination) {
+            if isSameFile(normalizedSource, normalizedDestination),
+               normalizedSource.lastPathComponent.caseInsensitiveCompare(normalizedDestination.lastPathComponent) == .orderedSame {
                 // On case-insensitive APFS, FileManager.moveItem fails with NSFileWriteFileExistsError
                 // for same-inode case-only renames; POSIX rename(2) updates the directory entry directly.
                 guard Darwin.rename(normalizedSource.path, normalizedDestination.path) == 0 else {

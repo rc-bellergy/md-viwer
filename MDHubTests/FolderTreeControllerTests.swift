@@ -307,4 +307,23 @@ final class FolderTreeControllerTests: XCTestCase {
         try Data("# Reborn".utf8).write(to: workspaceRoot.appendingPathComponent("reborn.md"))
         wait(for: [replacedExpectation], timeout: 2.0)
     }
+
+    func testRenameHardLinkToDistinctExistingFilenameThrowsWithoutDeletingTarget() throws {
+        let fm = FileManager.default
+        let linkA = tempRoot.appendingPathComponent("linkA.md")
+        let linkB = tempRoot.appendingPathComponent("linkB.md")
+        try Data("# Shared Inode".utf8).write(to: linkA)
+        try fm.linkItem(at: linkA, to: linkB)
+
+        let controller = FolderTreeController()
+        controller.setRootFolder(tempRoot)
+
+        XCTAssertThrowsError(try controller.renameItem(at: linkA, to: "linkB.md")) { error in
+            XCTAssertEqual(error as? FolderTreeError, .itemAlreadyExists("linkB.md"))
+        }
+
+        XCTAssertTrue(fm.fileExists(atPath: linkA.path))
+        XCTAssertTrue(fm.fileExists(atPath: linkB.path))
+        XCTAssertEqual(try String(contentsOf: linkB, encoding: .utf8), "# Shared Inode")
+    }
 }
