@@ -44,13 +44,13 @@ enum AutoLockInterval: Int, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .oneMinute:
-            return "1 minute"
+            return "After 1 Minute"
         case .fiveMinutes:
-            return "5 minutes"
+            return "After 5 Minutes"
         case .tenMinutes:
-            return "10 minutes"
+            return "After 10 Minutes"
         case .thirtyMinutes:
-            return "30 minutes"
+            return "After 30 Minutes"
         }
     }
 
