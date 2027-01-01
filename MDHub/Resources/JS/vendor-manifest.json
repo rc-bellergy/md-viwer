@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "libraries": [
+    {
+      "name": "marked",
+      "version": "12.0.2",
+      "file": "marked.min.js",
+      "sha256": "15fabce5b65898b32b03f5ed25e9f891a729ad4c0d6d877110a7744aa847a894"
+    },
+    {
+      "name": "DOMPurify",
+      "version": "3.4.12",
+      "file": "purify.min.js",
+      "sha256": "c45ba939765574f96cbf35ee9b6d89f73756a17921814425e74b82f7c54603ce"
+    },
+    {
+      "name": "highlight.js",
+      "version": "11.12.0",
+      "file": "highlight.min.js",
+      "sha256": "8ab71eb09c51f501e5e25157d9cff100e46cc29bcbfc744d0b746d451fca7f53"
+    },
+    {
+      "name": "MathJax",
+      "version": "3.2.2",
+      "file": "tex-svg.js",
+      "sha256": "d4295dc33744836935c1399feece5159577b34c5c8ffb9f1c6324cd82e03a882"
+    },
+    {
+      "name": "mermaid",
+      "version": "11.17.2",
+      "file": "mermaid.min.js",
+      "sha256": "581ed7d74bd9048d0e3a91363927d72ef22942d7722546b27f7cc29e35390eb8"
+    }
+  ]
+}

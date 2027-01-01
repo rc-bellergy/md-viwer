@@ -45,7 +45,16 @@ enum DocxImporter {
 
         for mediaID in document.orderedMediaIDs {
             guard let item = document.media[mediaID] else { continue }
-            let targetURL = assetsDir.appendingPathComponent(item.suggestedFileName)
+            let safeFileName = (item.suggestedFileName as NSString).lastPathComponent
+            let ext = (safeFileName as NSString).pathExtension.lowercased()
+            guard !safeFileName.isEmpty,
+                  safeFileName != ".",
+                  safeFileName != "..",
+                  DocxParser.allowedMediaMIMEType(forExtension: ext) != nil,
+                  item.data.count <= DocxParser.maxSingleMediaBytes else {
+                continue
+            }
+            let targetURL = assetsDir.appendingPathComponent(safeFileName)
             try item.data.write(to: targetURL, options: .atomic)
         }
 
