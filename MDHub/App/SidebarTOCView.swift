@@ -3,6 +3,8 @@ import SwiftUI
 struct SidebarTOCView: View {
     let headings: [TOCHeading]
     let activeHeadingID: String?
+    var showsHeader: Bool = true
+    var isLockedEncrypted: Bool = false
     let onSelectHeading: (TOCHeading) -> Void
 
     @State private var hoveredHeadingID: String?
@@ -13,21 +15,40 @@ struct SidebarTOCView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 6) {
-                Image(systemName: "list.bullet.indent")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Text("Table of Contents")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                Spacer()
+            if showsHeader {
+                HStack(spacing: 6) {
+                    Image(systemName: "list.bullet.indent")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text("Table of Contents")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+
+                Divider()
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
 
-            Divider()
-
-            if headings.isEmpty {
+            if isLockedEncrypted {
+                VStack(spacing: 8) {
+                    Spacer()
+                    Image(systemName: "lock.fill")
+                        .font(.title2)
+                        .foregroundStyle(.tertiary)
+                    Text("Note is Locked")
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    Text("Unlock this note to view its headings.")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 16)
+                    Spacer()
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if headings.isEmpty {
                 VStack(spacing: 8) {
                     Spacer()
                     Image(systemName: "text.alignleft")
@@ -76,7 +97,11 @@ struct SidebarTOCView: View {
             }
         }
         .frame(maxHeight: .infinity)
-        .background(.ultraThinMaterial)
+        .background {
+            if showsHeader {
+                Rectangle().fill(.ultraThinMaterial)
+            }
+        }
     }
 }
 
