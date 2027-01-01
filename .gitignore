@@ -4,3 +4,5 @@ DerivedData/
 .DS_Store
 *.xcuserstate
 xcuserdata/
+docs/security-review.md
+docs/superpowers/
