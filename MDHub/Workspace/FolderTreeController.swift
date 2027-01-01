@@ -1,6 +1,7 @@
 import Foundation
 import UniformTypeIdentifiers
 import Combine
+import Darwin
 
 enum FolderTreeError: LocalizedError, Equatable {
     case invalidName
@@ -38,8 +39,14 @@ final class FolderTreeController: ObservableObject {
 
     var onRefreshCompleted: (() -> Void)?
 
+    private struct DirectoryWatcher {
+        let source: DispatchSourceFileSystemObject
+        let device: dev_t
+        let inode: ino_t
+    }
+
     private let fileManager: FileManager
-    private var watchedSources: [URL: DispatchSourceFileSystemObject] = [:]
+    private var watchedSources: [URL: DirectoryWatcher] = [:]
     private var debounceTask: Task<Void, Never>?
 
     init(fileManager: FileManager = .default) {
@@ -48,8 +55,8 @@ final class FolderTreeController: ObservableObject {
 
     deinit {
         debounceTask?.cancel()
-        for source in watchedSources.values {
-            source.cancel()
+        for watcher in watchedSources.values {
+            watcher.source.cancel()
         }
     }
 
@@ -63,13 +70,18 @@ final class FolderTreeController: ObservableObject {
     }
 
     func isExpanded(_ directoryURL: URL) -> Bool {
-        expandedDirectories.contains(directoryKey(for: directoryURL))
+        guard let rootURL, let key = workspaceLogicalKey(for: directoryURL, workspaceRoot: rootURL) else {
+            return false
+        }
+        return expandedDirectories.contains(key)
     }
 
     func toggleExpansion(for directoryURL: URL) {
-        guard let rootURL else { return }
-        let key = directoryKey(for: directoryURL)
-        guard isEntryStrictlyInside(key, workspaceRoot: rootURL) else { return }
+        guard let rootURL,
+              let key = workspaceLogicalKey(for: directoryURL, workspaceRoot: rootURL),
+              key != directoryKey(for: rootURL) else {
+            return
+        }
 
         if expandedDirectories.contains(key) {
             expandedDirectories.remove(key)
@@ -80,24 +92,13 @@ final class FolderTreeController: ObservableObject {
     }
 
     func expandToReveal(fileURL: URL) {
-        guard let rootURL else { return }
-        let normalizedRoot = directoryKey(for: rootURL)
-        let normalizedFile = directoryKey(for: fileURL)
-
-        let relativeComponents: [String]?
-        if let directRelative = Self.relativePathComponents(of: normalizedFile, inside: normalizedRoot), !directRelative.isEmpty {
-            relativeComponents = directRelative
-        } else {
-            let canonicalRoot = canonicalKey(for: rootURL)
-            let canonicalFile = canonicalKey(for: fileURL)
-            if let canonicalRelative = Self.relativePathComponents(of: canonicalFile, inside: canonicalRoot), !canonicalRelative.isEmpty {
-                relativeComponents = canonicalRelative
-            } else {
-                relativeComponents = nil
-            }
+        guard let rootURL,
+              let logicalFile = workspaceLogicalKey(for: fileURL, workspaceRoot: rootURL) else {
+            return
         }
-
-        guard let components = relativeComponents, components.count > 1 else {
+        let normalizedRoot = directoryKey(for: rootURL)
+        guard let components = Self.relativePathComponents(of: logicalFile, inside: normalizedRoot),
+              components.count > 1 else {
             return
         }
 
@@ -144,14 +145,16 @@ final class FolderTreeController: ObservableObject {
     }
 
     func createPlainNote(named rawName: String, in directoryURL: URL, initialText: String = "") throws -> URL {
-        guard let rootURL, isEqualOrInside(directoryURL, workspaceRoot: rootURL) else {
+        guard let rootURL,
+              isEqualOrInside(directoryURL, workspaceRoot: rootURL),
+              let logicalDirectory = workspaceLogicalKey(for: directoryURL, workspaceRoot: rootURL) else {
             throw FolderTreeError.outsideWorkspace
         }
 
         let validated = try validateItemName(rawName)
         let candidateURL = URL(fileURLWithPath: validated)
         let finalName = UTType.workspaceFileKind(for: candidateURL) == .markdownOrText ? validated : "\(validated).md"
-        let destinationURL = directoryKey(for: directoryURL.appendingPathComponent(finalName))
+        let destinationURL = directoryKey(for: logicalDirectory.appendingPathComponent(finalName))
 
         guard isStrictlyInside(destinationURL, workspaceRoot: rootURL) else {
             throw FolderTreeError.outsideWorkspace
@@ -166,12 +169,14 @@ final class FolderTreeController: ObservableObject {
     }
 
     func createSubfolder(named rawName: String, in directoryURL: URL) throws -> URL {
-        guard let rootURL, isEqualOrInside(directoryURL, workspaceRoot: rootURL) else {
+        guard let rootURL,
+              isEqualOrInside(directoryURL, workspaceRoot: rootURL),
+              let logicalDirectory = workspaceLogicalKey(for: directoryURL, workspaceRoot: rootURL) else {
             throw FolderTreeError.outsideWorkspace
         }
 
         let validated = try validateItemName(rawName)
-        let destinationURL = directoryKey(for: directoryURL.appendingPathComponent(validated))
+        let destinationURL = directoryKey(for: logicalDirectory.appendingPathComponent(validated))
 
         guard isStrictlyInside(destinationURL, workspaceRoot: rootURL) else {
             throw FolderTreeError.outsideWorkspace
@@ -186,34 +191,44 @@ final class FolderTreeController: ObservableObject {
     }
 
     func renameItem(at sourceURL: URL, to newName: String) throws -> URL {
-        guard let rootURL, isEntryStrictlyInside(sourceURL, workspaceRoot: rootURL) else {
+        guard let rootURL,
+              let normalizedSource = workspaceLogicalKey(for: sourceURL, workspaceRoot: rootURL),
+              normalizedSource != directoryKey(for: rootURL) else {
             throw FolderTreeError.outsideWorkspace
         }
 
         let validated = try validateItemName(newName)
-        let normalizedSource = directoryKey(for: sourceURL)
         let destinationURL = directoryKey(for: normalizedSource.deletingLastPathComponent().appendingPathComponent(validated))
 
-        guard isEntryStrictlyInside(destinationURL, workspaceRoot: rootURL) else {
+        guard let normalizedDestination = workspaceLogicalKey(for: destinationURL, workspaceRoot: rootURL),
+              normalizedDestination != directoryKey(for: rootURL) else {
             throw FolderTreeError.outsideWorkspace
         }
 
-        if normalizedSource == destinationURL {
+        if normalizedSource == normalizedDestination {
             return normalizedSource
         }
 
-        if fileManager.fileExists(atPath: destinationURL.path) && !isSameFile(normalizedSource, destinationURL) {
-            throw FolderTreeError.itemAlreadyExists(validated)
+        if fileManager.fileExists(atPath: normalizedDestination.path) {
+            if isSameFile(normalizedSource, normalizedDestination) {
+                // On case-insensitive APFS, FileManager.moveItem fails with NSFileWriteFileExistsError
+                // for same-inode case-only renames; POSIX rename(2) updates the directory entry directly.
+                guard Darwin.rename(normalizedSource.path, normalizedDestination.path) == 0 else {
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
+            } else {
+                throw FolderTreeError.itemAlreadyExists(validated)
+            }
+        } else {
+            try fileManager.moveItem(at: normalizedSource, to: normalizedDestination)
         }
-
-        try fileManager.moveItem(at: normalizedSource, to: destinationURL)
 
         var migratedExpanded = Set<URL>()
         for expandedURL in expandedDirectories {
             if expandedURL == normalizedSource {
-                migratedExpanded.insert(destinationURL)
+                migratedExpanded.insert(normalizedDestination)
             } else if let relative = Self.relativePathComponents(of: expandedURL, inside: normalizedSource), !relative.isEmpty {
-                let relocated = relative.reduce(destinationURL) { partial, component in
+                let relocated = relative.reduce(normalizedDestination) { partial, component in
                     partial.appendingPathComponent(component)
                 }
                 migratedExpanded.insert(directoryKey(for: relocated))
@@ -224,15 +239,16 @@ final class FolderTreeController: ObservableObject {
         expandedDirectories = migratedExpanded
 
         refresh()
-        return destinationURL
+        return normalizedDestination
     }
 
     func moveItemToTrash(at targetURL: URL) throws {
-        guard let rootURL, isEntryStrictlyInside(targetURL, workspaceRoot: rootURL) else {
+        guard let rootURL,
+              let normalizedTarget = workspaceLogicalKey(for: targetURL, workspaceRoot: rootURL),
+              normalizedTarget != directoryKey(for: rootURL) else {
             throw FolderTreeError.outsideWorkspace
         }
 
-        let normalizedTarget = directoryKey(for: targetURL)
         try fileManager.trashItem(at: normalizedTarget, resultingItemURL: nil)
 
         expandedDirectories = expandedDirectories.filter { expandedURL in
@@ -262,8 +278,9 @@ final class FolderTreeController: ObservableObject {
             .isHiddenKey
         ]
 
+        let readURL = URL(fileURLWithPath: canonicalKey(for: directoryURL).path, isDirectory: true)
         guard let entries = try? fileManager.contentsOfDirectory(
-            at: directoryURL,
+            at: readURL,
             includingPropertiesForKeys: Array(resourceKeys),
             options: [.skipsHiddenFiles]
         ) else {
@@ -294,7 +311,9 @@ final class FolderTreeController: ObservableObject {
                 isExpandableDirectory = (values?.isDirectory == true) && !isPackage
             }
 
-            let normalizedEntry = entryURL.standardizedFileURL
+            let normalizedEntry = directoryURL
+                .appendingPathComponent(name, isDirectory: isExpandableDirectory)
+                .standardizedFileURL
             let expansionKey = directoryKey(for: normalizedEntry)
             let fileKind: WorkspaceFileKind = isExpandableDirectory ? .other : UTType.workspaceFileKind(for: normalizedEntry)
 
@@ -359,33 +378,63 @@ final class FolderTreeController: ObservableObject {
     private func syncWatchers(for desiredCanonicalDirectories: Set<URL>) {
         let staleKeys = watchedSources.keys.filter { !desiredCanonicalDirectories.contains($0) }
         for key in staleKeys {
-            watchedSources[key]?.cancel()
+            watchedSources[key]?.source.cancel()
             watchedSources.removeValue(forKey: key)
         }
 
-        for canonicalDir in desiredCanonicalDirectories where watchedSources[canonicalDir] == nil {
+        for canonicalDir in desiredCanonicalDirectories {
+            if let existing = watchedSources[canonicalDir] {
+                var currentStat = stat()
+                if stat(canonicalDir.path, &currentStat) == 0,
+                   currentStat.st_dev == existing.device,
+                   currentStat.st_ino == existing.inode {
+                    continue
+                }
+                existing.source.cancel()
+                watchedSources.removeValue(forKey: canonicalDir)
+            }
+
             let fd = open(canonicalDir.path, O_EVTONLY)
             guard fd >= 0 else { continue }
+
+            var openedStat = stat()
+            guard fstat(fd, &openedStat) == 0 else {
+                close(fd)
+                continue
+            }
 
             let source = DispatchSource.makeFileSystemObjectSource(
                 fileDescriptor: fd,
                 eventMask: [.write, .rename, .delete, .attrib],
                 queue: .main
             )
-            source.setEventHandler { [weak self] in
-                self?.scheduleDebouncedRefresh()
+            source.setEventHandler { [weak self, weak source] in
+                guard let self else { return }
+                if let source {
+                    let events = DispatchSource.FileSystemEvent(rawValue: source.data)
+                    if !events.intersection([.delete, .rename]).isEmpty,
+                       self.watchedSources[canonicalDir]?.source === source {
+                        source.cancel()
+                        self.watchedSources.removeValue(forKey: canonicalDir)
+                    }
+                }
+                self.scheduleDebouncedRefresh()
             }
             source.setCancelHandler {
                 close(fd)
             }
             source.resume()
-            watchedSources[canonicalDir] = source
+            watchedSources[canonicalDir] = DirectoryWatcher(
+                source: source,
+                device: openedStat.st_dev,
+                inode: openedStat.st_ino
+            )
         }
     }
 
     private func cancelAllWatchers() {
-        for source in watchedSources.values {
-            source.cancel()
+        for watcher in watchedSources.values {
+            watcher.source.cancel()
         }
         watchedSources.removeAll()
     }
@@ -429,6 +478,36 @@ final class FolderTreeController: ObservableObject {
         return Self.relativePathComponents(of: canonicalCandidate, inside: canonicalRoot) != nil
     }
 
+    private func workspaceLogicalKey(for url: URL, workspaceRoot: URL) -> URL? {
+        let normalizedRoot = directoryKey(for: workspaceRoot)
+        let canonicalRoot = canonicalKey(for: workspaceRoot)
+        let normalizedTarget = directoryKey(for: url)
+
+        if normalizedTarget == normalizedRoot {
+            return normalizedRoot
+        }
+
+        let parentNormalized = directoryKey(for: normalizedTarget.deletingLastPathComponent())
+        let canonicalParent = canonicalKey(for: parentNormalized)
+        if let parentRelative = Self.relativePathComponents(of: canonicalParent, inside: canonicalRoot) {
+            if let directRelative = Self.relativePathComponents(of: normalizedTarget, inside: normalizedRoot) {
+                return directoryKey(for: directRelative.reduce(normalizedRoot) { partial, component in
+                    partial.appendingPathComponent(component)
+                })
+            }
+            let logicalParent = parentRelative.reduce(normalizedRoot) { partial, component in
+                partial.appendingPathComponent(component)
+            }
+            return directoryKey(for: logicalParent.appendingPathComponent(normalizedTarget.lastPathComponent))
+        }
+
+        if canonicalKey(for: normalizedTarget) == canonicalRoot {
+            return normalizedRoot
+        }
+
+        return nil
+    }
+
     private func isStrictlyInside(_ candidateURL: URL, workspaceRoot: URL) -> Bool {
         let canonicalCandidate = canonicalKey(for: candidateURL)
         let canonicalRoot = canonicalKey(for: workspaceRoot)
@@ -436,15 +515,6 @@ final class FolderTreeController: ObservableObject {
             return false
         }
         return !relative.isEmpty
-    }
-
-    private func isEntryStrictlyInside(_ entryURL: URL, workspaceRoot: URL) -> Bool {
-        let normalizedEntry = directoryKey(for: entryURL)
-        let normalizedRoot = directoryKey(for: workspaceRoot)
-        guard normalizedEntry != normalizedRoot else {
-            return false
-        }
-        return isEqualOrInside(normalizedEntry.deletingLastPathComponent(), workspaceRoot: workspaceRoot)
     }
 
     private func isSameFile(_ lhs: URL, _ rhs: URL) -> Bool {
