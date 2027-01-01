@@ -5,6 +5,7 @@ import WebKit
 struct MarkdownPreviewView: NSViewRepresentable {
     let markdown: String
     let documentURL: URL?
+    var workspaceRootURL: URL? = nil
     let isPaused: Bool
     @ObservedObject var settings: AppSettings
     @ObservedObject var controller: PreviewController
@@ -23,7 +24,7 @@ struct MarkdownPreviewView: NSViewRepresentable {
 
     func makeConfiguredWebView(coordinator: Coordinator) -> WKWebView {
         coordinator.documentDirectory = documentURL?.deletingLastPathComponent().standardizedFileURL
-        coordinator.authorizedFolders = settings.authorizedFolders
+        coordinator.authorizedFolders = settings.effectiveAuthorizedFolders(including: workspaceRootURL)
 
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
@@ -48,7 +49,7 @@ struct MarkdownPreviewView: NSViewRepresentable {
 
     func updateConfiguredWebView(_ webView: WKWebView, coordinator: Coordinator) {
         coordinator.documentDirectory = documentURL?.deletingLastPathComponent().standardizedFileURL
-        coordinator.authorizedFolders = settings.authorizedFolders
+        coordinator.authorizedFolders = settings.effectiveAuthorizedFolders(including: workspaceRootURL)
         syncControllerState(coordinator: coordinator, force: false)
     }
 
@@ -79,9 +80,11 @@ struct MarkdownPreviewView: NSViewRepresentable {
             enableLaTeX: settings.enableLaTeX,
             allowRemoteImages: settings.allowRemoteImages,
             latexConfig: settings.latexConfig,
+            documentURL: documentURL?.standardizedFileURL,
             documentDirectory: coordinator.documentDirectory,
             authorizedFolders: coordinator.authorizedFolders,
-            authorizationRevision: settings.authorizationRevision
+            authorizationRevision: settings.authorizationRevision,
+            sanitizationRevision: controller.sanitizationRevision
         )
 
         if force || coordinator.wasPaused || coordinator.lastRenderSignature != renderSignature {
@@ -115,9 +118,11 @@ struct MarkdownPreviewView: NSViewRepresentable {
         let enableLaTeX: Bool
         let allowRemoteImages: Bool
         let latexConfig: LaTeXConfig
+        let documentURL: URL?
         let documentDirectory: URL?
         let authorizedFolders: [URL]
         let authorizationRevision: Int
+        let sanitizationRevision: UInt64
     }
 }
 

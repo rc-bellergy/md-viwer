@@ -4,11 +4,13 @@ import SwiftUI
 final class EditorActionBridge {
     var performFind: ((NSTextFinder.Action) -> Void)?
     var scrollToLine: ((Int) -> Void)?
+    var resetConfidentialState: (() -> Void)?
 }
 
 struct MarkdownEditorView: NSViewRepresentable {
     @Binding var text: String
     let documentURL: URL?
+    var workspaceRootURL: URL? = nil
     var isCollapsed: Bool = false
     @ObservedObject var settings: AppSettings
     var actionBridge: EditorActionBridge?
@@ -79,6 +81,10 @@ struct MarkdownEditorView: NSViewRepresentable {
         actionBridge?.scrollToLine = { [weak textView] line in
             textView?.scrollToLine(line)
         }
+        actionBridge?.resetConfidentialState = { [weak textView, weak coordinator] in
+            textView?.resetConfidentialState()
+            coordinator?.resetConfidentialImageState()
+        }
         applySettingsAndText(to: textView, in: scrollView, coordinator: coordinator, forceHighlight: true)
         return scrollView
     }
@@ -92,6 +98,10 @@ struct MarkdownEditorView: NSViewRepresentable {
         actionBridge?.scrollToLine = { [weak textView] line in
             textView?.scrollToLine(line)
         }
+        actionBridge?.resetConfidentialState = { [weak textView, weak coordinator] in
+            textView?.resetConfidentialState()
+            coordinator?.resetConfidentialImageState()
+        }
         applySettingsAndText(to: textView, in: scrollView, coordinator: coordinator, forceHighlight: false)
     }
 
@@ -102,6 +112,11 @@ struct MarkdownEditorView: NSViewRepresentable {
         forceHighlight: Bool
     ) {
         textView.isCollapsed = isCollapsed
+        textView.isEditable = !isCollapsed
+        textView.isSelectable = !isCollapsed
+        if isCollapsed, textView.window?.firstResponder === textView {
+            textView.window?.makeFirstResponder(nil)
+        }
         textView.onVisibleLineChange = onVisibleLineChange
         textView.highlightCurrentLine = settings.highlightCurrentLine
         textView.keyBindingPreset = settings.keyBindingPreset
@@ -171,6 +186,7 @@ struct MarkdownEditorView: NSViewRepresentable {
 
         func textDidChange(_ notification: Notification) {
             guard let textView = notification.object as? HighlightingTextView,
+                  !textView.isResettingConfidentialState,
                   !textView.hasMarkedText() else {
                 return
             }
@@ -183,9 +199,16 @@ struct MarkdownEditorView: NSViewRepresentable {
             refreshInlineImages(in: textView, forceInvalidation: false)
         }
 
+        func resetConfidentialImageState() {
+            lastImageText = nil
+            lastDocumentDirectory = nil
+            lastAuthorizedFolders = []
+            lastEditorImageMode = nil
+        }
+
         func refreshInlineImages(in textView: HighlightingTextView, forceInvalidation: Bool) {
             let documentDirectory = parent.documentURL?.deletingLastPathComponent().standardizedFileURL
-            let authorizedFolders = parent.settings.authorizedFolders
+            let authorizedFolders = parent.settings.effectiveAuthorizedFolders(including: parent.workspaceRootURL)
             let mode = parent.settings.editorImageMode
             let currentText = textView.string
 

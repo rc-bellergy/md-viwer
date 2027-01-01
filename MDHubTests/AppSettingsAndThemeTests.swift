@@ -135,4 +135,120 @@ final class AppSettingsAndThemeTests: XCTestCase {
         XCTAssertTrue(reloaded.authorizedFolders.isEmpty)
         XCTAssertEqual(reloaded.authorizationRevision, 1)
     }
+
+    func testSecurityPreferencesDefaultsAndPersistence() {
+        let suiteName = "AppSettingsSecurity-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = AppSettings(userDefaults: defaults)
+        XCTAssertEqual(settings.autoLockInterval, .tenMinutes)
+        XCTAssertFalse(settings.lockOnFileSwitch)
+        XCTAssertEqual(AutoLockInterval.oneMinute.seconds, 60)
+        XCTAssertEqual(AutoLockInterval.fiveMinutes.seconds, 300)
+        XCTAssertEqual(AutoLockInterval.tenMinutes.seconds, 600)
+        XCTAssertEqual(AutoLockInterval.thirtyMinutes.seconds, 1800)
+        XCTAssertEqual(AutoLockInterval.oneMinute.title, "After 1 Minute")
+        XCTAssertEqual(AutoLockInterval.fiveMinutes.title, "After 5 Minutes")
+        XCTAssertEqual(AutoLockInterval.tenMinutes.title, "After 10 Minutes")
+        XCTAssertEqual(AutoLockInterval.thirtyMinutes.title, "After 30 Minutes")
+
+        settings.autoLockInterval = .oneMinute
+        settings.lockOnFileSwitch = true
+
+        let reloaded = AppSettings(userDefaults: defaults)
+        XCTAssertEqual(reloaded.autoLockInterval, .oneMinute)
+        XCTAssertTrue(reloaded.lockOnFileSwitch)
+    }
+
+    func testRecentWorkspaceFoldersMRUOrderingDeduplicationCapAndPersistence() throws {
+        let suiteName = "AppSettingsRecentWorkspaces-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let tempRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        var folders: [URL] = []
+        for index in 0..<12 {
+            let folder = tempRoot.appendingPathComponent("workspace-\(index)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            folders.append(folder.standardizedFileURL)
+        }
+
+        let settings = AppSettings(userDefaults: defaults)
+        XCTAssertTrue(settings.recentWorkspaceFolders.isEmpty)
+
+        for folder in folders {
+            settings.recordRecentWorkspaceFolder(folder)
+        }
+
+        let expectedAfterTwelve = Array(folders.suffix(10).reversed())
+        XCTAssertEqual(settings.recentWorkspaceFolders.count, 10)
+        XCTAssertEqual(settings.recentWorkspaceFolders.map(\.standardizedFileURL), expectedAfterTwelve)
+
+        // Re-recording an older folder moves it to index 0 without duplication
+        let promoted = folders[5]
+        settings.recordRecentWorkspaceFolder(promoted)
+        XCTAssertEqual(settings.recentWorkspaceFolders.count, 10)
+        XCTAssertEqual(settings.recentWorkspaceFolders.first?.standardizedFileURL, promoted)
+        XCTAssertEqual(Set(settings.recentWorkspaceFolders.map(\.standardizedFileURL)).count, 10)
+
+        let expectedAfterPromote = [promoted] + expectedAfterTwelve.filter { $0 != promoted }
+        XCTAssertEqual(settings.recentWorkspaceFolders.map(\.standardizedFileURL), expectedAfterPromote)
+
+        let reloaded = AppSettings(userDefaults: defaults)
+        XCTAssertEqual(reloaded.recentWorkspaceFolders.map(\.standardizedFileURL), expectedAfterPromote)
+
+        let revisionBeforeClear = reloaded.authorizationRevision
+        reloaded.clearRecentWorkspaceFolders()
+        XCTAssertTrue(reloaded.recentWorkspaceFolders.isEmpty)
+        XCTAssertGreaterThan(reloaded.authorizationRevision, revisionBeforeClear)
+
+        let reloadedAfterClear = AppSettings(userDefaults: defaults)
+        XCTAssertTrue(reloadedAfterClear.recentWorkspaceFolders.isEmpty)
+    }
+
+    func testEffectiveAuthorizedFoldersCombinesWorkspaceRootWithoutMutatingStoredList() throws {
+        let suiteName = "AppSettingsEffectiveFolders-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let tempRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let workspaceRootRaw = tempRoot.appendingPathComponent("workspace")
+        let authFolder1Raw = tempRoot.appendingPathComponent("auth-1")
+        let authFolder2Raw = tempRoot.appendingPathComponent("auth-2")
+        for dir in [workspaceRootRaw, authFolder1Raw, authFolder2Raw] {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        let workspaceRoot = workspaceRootRaw.standardizedFileURL
+        let authFolder1 = authFolder1Raw.standardizedFileURL
+        let authFolder2 = authFolder2Raw.standardizedFileURL
+
+        let settings = AppSettings(userDefaults: defaults)
+        settings.addAuthorizedFolders([authFolder1, authFolder2])
+
+        XCTAssertEqual(
+            settings.effectiveAuthorizedFolders(including: nil).map(\.standardizedFileURL),
+            [authFolder1, authFolder2]
+        )
+
+        XCTAssertEqual(
+            settings.effectiveAuthorizedFolders(including: workspaceRoot).map(\.standardizedFileURL),
+            [workspaceRoot, authFolder1, authFolder2]
+        )
+
+        // Deduplicates when workspaceRoot is already in authorizedFolders
+        XCTAssertEqual(
+            settings.effectiveAuthorizedFolders(including: authFolder2).map(\.standardizedFileURL),
+            [authFolder2, authFolder1]
+        )
+
+        // Stored authorizedFolders remains unchanged
+        XCTAssertEqual(settings.authorizedFolders.map(\.standardizedFileURL), [authFolder1, authFolder2])
+    }
 }

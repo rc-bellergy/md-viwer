@@ -38,7 +38,9 @@ enum DocxExporter {
         suggestedName: String,
         window: NSWindow?,
         settings: AppSettings = .shared,
-        templateManager: DocxTemplateManager = .shared
+        templateManager: DocxTemplateManager = .shared,
+        workspaceRootURL: URL? = nil,
+        canProceedBeforeWrite: (@MainActor () -> Bool)? = nil
     ) async {
         templateManager.refreshTemplates()
 
@@ -75,6 +77,10 @@ enum DocxExporter {
 
         guard response == .OK, let targetURL = panel.url else { return }
 
+        if let canProceedBeforeWrite, !canProceedBeforeWrite() {
+            return
+        }
+
         settings.selectedDocxTemplateID = selectionState.selectedTemplateID
         let selectedTemplateURL = templateManager.template(withID: selectionState.selectedTemplateID)?.fileURL
 
@@ -82,7 +88,7 @@ enum DocxExporter {
             try exportMarkdown(
                 markdown,
                 documentURL: documentURL,
-                authorizedFolders: settings.authorizedFolders,
+                authorizedFolders: settings.effectiveAuthorizedFolders(including: workspaceRootURL),
                 templateURL: selectedTemplateURL,
                 breaks: settings.singleNewlineBreaks,
                 savingTo: targetURL

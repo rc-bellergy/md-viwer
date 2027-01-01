@@ -8,6 +8,9 @@ import WebKit
 final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, NSMenuItemValidation {
     weak var webView: WKWebView?
     @Published private(set) var isShellLoaded: Bool = false
+    @Published private(set) var sanitizationRevision: UInt64 = 0
+
+    private static let clearConfidentialDOMScript = "(function() { if (window.renderMarkdown) { const t = document.getElementById('toc'); if (t) { t.innerHTML = ''; t.hidden = true; } const c = document.getElementById('content'); if (c) { c.innerHTML = ''; c.className = 'omd-no-math'; } window.scrollTo(0, 0); } return true; })();"
 
     private let themeManager: ThemeManager
     private let openExternalURL: (URL) -> Void
@@ -22,6 +25,8 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
     private var pendingScrollTarget: (line: Int, progress: Double)?
     private var debounceTask: Task<Void, Never>?
     private var activeRenderTask: Task<Void, Never>?
+    private var renderGeneration: UInt64 = 0
+    private var activeRenderGeneration: UInt64 = 0
 
     init(
         themeManager: ThemeManager = .shared,
@@ -39,12 +44,16 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
 
     func attach(webView: WKWebView, localImageSchemeHandler: LocalImageSchemeHandler? = nil) {
         if self.webView !== webView {
+            renderGeneration &+= 1
             debounceTask?.cancel()
             debounceTask = nil
             activeRenderTask?.cancel()
             activeRenderTask = nil
+            lastContextMenuPoint = nil
             hasInitiatedShellLoad = false
-            isShellLoaded = false
+            if isShellLoaded {
+                isShellLoaded = false
+            }
             loadedShellURL = nil
         }
         self.webView = webView
@@ -61,7 +70,9 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
         guard let shellURL = resolvePreviewShellURL() else { return }
 
         hasInitiatedShellLoad = true
-        isShellLoaded = false
+        if isShellLoaded {
+            isShellLoaded = false
+        }
         loadedShellURL = shellURL
         webView.loadFileURL(shellURL, allowingReadAccessTo: shellURL.deletingLastPathComponent())
     }
@@ -76,6 +87,7 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
             authorizationRevision: settings.authorizationRevision,
             allowRemoteImages: settings.allowRemoteImages
         )
+        renderGeneration &+= 1
         pendingRenderPayload = payload
         debounceTask?.cancel()
 
@@ -121,9 +133,11 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
            debounceTask == nil,
            activeRenderTask == nil,
            pendingRenderPayload == nil {
+            let generation = renderGeneration
             Task { @MainActor [weak self] in
                 await Task.yield()
                 guard let self,
+                      self.renderGeneration == generation,
                       self.debounceTask == nil,
                       self.activeRenderTask == nil,
                       self.pendingRenderPayload == nil,
@@ -133,6 +147,59 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
                 self.syncScroll(line: target.line, progress: target.progress)
             }
         }
+    }
+
+    func clearConfidentialContentImmediately() {
+        renderGeneration &+= 1
+        sanitizationRevision &+= 1
+        let clearGeneration = renderGeneration
+        debounceTask?.cancel()
+        debounceTask = nil
+        let inFlight = activeRenderTask
+        inFlight?.cancel()
+        pendingRenderPayload = nil
+        pendingScrollTarget = nil
+        lastContextMenuPoint = nil
+
+        guard let webView else { return }
+        webView.evaluateJavaScript(Self.clearConfidentialDOMScript, completionHandler: nil)
+
+        if let inFlight {
+            Task { @MainActor [weak self, weak webView] in
+                await inFlight.value
+                guard let self,
+                      let webView,
+                      self.webView === webView,
+                      self.renderGeneration == clearGeneration else {
+                    return
+                }
+                _ = try? await webView.evaluateJavaScript(Self.clearConfidentialDOMScript)
+            }
+        }
+    }
+
+    func clearConfidentialContent() async {
+        renderGeneration &+= 1
+        sanitizationRevision &+= 1
+        let clearGeneration = renderGeneration
+        debounceTask?.cancel()
+        debounceTask = nil
+        let inFlight = activeRenderTask
+        inFlight?.cancel()
+        pendingRenderPayload = nil
+        pendingScrollTarget = nil
+        lastContextMenuPoint = nil
+
+        if let inFlight {
+            await inFlight.value
+        }
+
+        guard let webView,
+              self.webView === webView,
+              self.renderGeneration == clearGeneration else {
+            return
+        }
+        _ = try? await webView.evaluateJavaScript(Self.clearConfidentialDOMScript)
     }
 
     func flushRender() async {
@@ -166,10 +233,12 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
         if pendingRenderPayload != nil {
             debounceTask?.cancel()
             debounceTask = nil
+            let generation = renderGeneration
             Task { [weak self] in
                 await self?.executePendingRender()
-                if let pendingScroll = self?.pendingScrollTarget {
-                    self?.syncScroll(line: pendingScroll.line, progress: pendingScroll.progress)
+                guard let self, self.renderGeneration == generation else { return }
+                if let pendingScroll = self.pendingScrollTarget {
+                    self.syncScroll(line: pendingScroll.line, progress: pendingScroll.progress)
                 }
             }
         } else if let pendingScroll = pendingScrollTarget {
@@ -736,21 +805,27 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
             return
         }
         pendingRenderPayload = nil
+        let taskGeneration = renderGeneration
+        activeRenderGeneration = taskGeneration
 
         let task = Task { [weak self] in
             guard let self else { return }
-            do {
-                let json = try PreviewBridge.encodeJSON(payload)
-                _ = try await webView.callAsyncJavaScript(
-                    "return await window.renderMarkdown(JSON.parse(payloadJSON));",
-                    arguments: ["payloadJSON": json],
-                    in: nil,
-                    contentWorld: .page
-                )
-            } catch {
-                // Keep controller resilient if WebView is torn down mid-render
+            if !Task.isCancelled,
+               self.renderGeneration == taskGeneration,
+               self.webView === webView {
+                do {
+                    let json = try PreviewBridge.encodeJSON(payload)
+                    _ = try await webView.callAsyncJavaScript(
+                        "return await window.renderMarkdown(JSON.parse(payloadJSON));",
+                        arguments: ["payloadJSON": json],
+                        in: nil,
+                        contentWorld: .page
+                    )
+                } catch {
+                    // Keep controller resilient if WebView is torn down mid-render
+                }
             }
-            if !Task.isCancelled, self.webView === webView {
+            if self.activeRenderGeneration == taskGeneration, self.webView === webView {
                 self.activeRenderTask = nil
             }
         }
@@ -759,6 +834,7 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
         await task.value
 
         if !Task.isCancelled,
+           self.renderGeneration == taskGeneration,
            self.webView === webView,
            self.pendingRenderPayload == nil,
            let pendingScroll = self.pendingScrollTarget {

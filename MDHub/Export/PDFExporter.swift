@@ -24,7 +24,11 @@ enum PDFExporter {
     }
 
     @MainActor
-    static func exportToPDF(controller: PreviewController, suggestedName: String) async {
+    static func exportToPDF(
+        controller: PreviewController,
+        suggestedName: String,
+        canProceedBeforeWrite: (@MainActor () -> Bool)? = nil
+    ) async {
         guard let webView = controller.webView else { return }
 
         let panel = NSSavePanel()
@@ -48,8 +52,14 @@ enum PDFExporter {
         }
 
         guard response == .OK, let targetURL = panel.url else { return }
+        if let canProceedBeforeWrite, !canProceedBeforeWrite() {
+            return
+        }
 
         await controller.flushRender()
+        if let canProceedBeforeWrite, !canProceedBeforeWrite() {
+            return
+        }
 
         let pdfFontSize = max(1, AppSettings.shared.previewFontSize - 2)
         _ = try? await webView.evaluateJavaScript("document.body.style.fontSize = '\(pdfFontSize)px';")

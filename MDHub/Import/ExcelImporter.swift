@@ -29,6 +29,19 @@ enum ExcelImporter {
             return nil
         }
 
+        return await parseWorkbook(at: fileURL, window: window)
+    }
+
+    /// Parses an `.xlsx` file directly from a workspace or picked URL without presenting `NSOpenPanel`.
+    @MainActor
+    static func parseWorkbook(at fileURL: URL, window: NSWindow?) async -> XlsxWorkbook? {
+        let didStartScope = fileURL.startAccessingSecurityScopedResource()
+        defer {
+            if didStartScope {
+                fileURL.stopAccessingSecurityScopedResource()
+            }
+        }
+
         do {
             let workbook = try await Task.detached(priority: .userInitiated) {
                 try XlsxParser.parse(url: fileURL)
@@ -48,12 +61,17 @@ enum ExcelImporter {
     static func saveMarkdownAndOpen(
         _ markdown: String,
         suggestedName: String,
-        window: NSWindow?
+        window: NSWindow?,
+        initialDirectory: URL? = nil,
+        openFileHandler: ((URL) -> Void)? = nil
     ) async -> Bool {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.markdownText, .plainText]
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
+        if let initialDirectory {
+            panel.directoryURL = initialDirectory
+        }
         panel.title = "Save Converted Markdown"
         panel.prompt = "Save & Open"
 
@@ -76,17 +94,21 @@ enum ExcelImporter {
 
         do {
             try Data(markdown.utf8).write(to: targetURL, options: .atomic)
-            NSDocumentController.shared.openDocument(
-                withContentsOf: targetURL,
-                display: true
-            ) { _, _, openError in
-                if let openError {
-                    Task { @MainActor in
-                        await presentErrorAlert(
-                            on: window,
-                            title: "Could Not Open Saved File",
-                            message: openError.localizedDescription
-                        )
+            if let openFileHandler {
+                openFileHandler(targetURL)
+            } else {
+                NSDocumentController.shared.openDocument(
+                    withContentsOf: targetURL,
+                    display: true
+                ) { _, _, openError in
+                    if let openError {
+                        Task { @MainActor in
+                            await presentErrorAlert(
+                                on: window,
+                                title: "Could Not Open Saved File",
+                                message: openError.localizedDescription
+                            )
+                        }
                     }
                 }
             }

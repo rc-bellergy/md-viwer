@@ -75,6 +75,19 @@ enum DocxImporter {
             return nil
         }
 
+        return await parseDocument(at: fileURL, window: window)
+    }
+
+    /// Parses a `.docx` file directly from a workspace or picked URL without presenting `NSOpenPanel`.
+    @MainActor
+    static func parseDocument(at fileURL: URL, window: NSWindow?) async -> DocxDocument? {
+        let didStartScope = fileURL.startAccessingSecurityScopedResource()
+        defer {
+            if didStartScope {
+                fileURL.stopAccessingSecurityScopedResource()
+            }
+        }
+
         do {
             let parsed = try await Task.detached(priority: .userInitiated) {
                 try DocxParser.parse(url: fileURL)
@@ -98,7 +111,8 @@ enum DocxImporter {
         options: DocxConversionOptions,
         currentDocumentURL: URL?,
         window: NSWindow?,
-        settings: AppSettings = .shared
+        settings: AppSettings = .shared,
+        workspaceRootURL: URL? = nil
     ) async -> String? {
         guard needsExternalImageExtraction(document: document, options: options) else {
             return DocxMarkdownConverter.convert(document: document, options: options)
@@ -109,9 +123,10 @@ enum DocxImporter {
             fallbackFileName: document.fileName
         )
 
-        // If the current document already lives inside a sandbox-authorized folder, extract directly there.
+        // If the current document already lives inside a sandbox-authorized folder or active workspace, extract directly there.
+        let authorizedFolders = settings.effectiveAuthorizedFolders(including: workspaceRootURL)
         if let docDir = currentDocumentURL?.deletingLastPathComponent(),
-           isDirectoryAuthorized(docDir, authorizedFolders: settings.authorizedFolders) {
+           isDirectoryAuthorized(docDir, authorizedFolders: authorizedFolders) {
             do {
                 _ = try writeMediaFiles(from: document, into: docDir, assetsFolderName: assetsFolderName)
                 return DocxMarkdownConverter.convert(
@@ -182,14 +197,18 @@ enum DocxImporter {
         document: DocxDocument,
         options: DocxConversionOptions,
         window: NSWindow?,
-        settings: AppSettings = .shared
+        settings: AppSettings = .shared,
+        initialDirectory: URL? = nil,
+        openFileHandler: ((URL) -> Void)? = nil
     ) async -> Bool {
         if needsExternalImageExtraction(document: document, options: options) {
             return await saveMarkdownWithAssetsAndOpen(
                 document: document,
                 options: options,
                 window: window,
-                settings: settings
+                settings: settings,
+                initialDirectory: initialDirectory,
+                openFileHandler: openFileHandler
             )
         }
 
@@ -197,7 +216,9 @@ enum DocxImporter {
         return await savePlainMarkdownAndOpen(
             markdown,
             suggestedName: document.fileName,
-            window: window
+            window: window,
+            initialDirectory: initialDirectory,
+            openFileHandler: openFileHandler
         )
     }
 
@@ -206,7 +227,9 @@ enum DocxImporter {
         document: DocxDocument,
         options: DocxConversionOptions,
         window: NSWindow?,
-        settings: AppSettings
+        settings: AppSettings,
+        initialDirectory: URL?,
+        openFileHandler: ((URL) -> Void)?
     ) async -> Bool {
         let baseName = sanitizedBaseMarkdownFileName(from: document.fileName)
         let defaultFileName = baseName.lowercased().hasSuffix(".md") ? baseName : "\(baseName).md"
@@ -226,6 +249,9 @@ enum DocxImporter {
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
+        if let initialDirectory {
+            panel.directoryURL = initialDirectory
+        }
         panel.title = "Choose Folder for Markdown & Images"
         panel.message = "MDHub will save the converted Markdown file and its extracted image folder inside the selected directory."
         panel.prompt = "Save & Open"
@@ -274,7 +300,7 @@ enum DocxImporter {
                 assetsPathPrefix: assetsFolderName
             )
             try Data(markdown.utf8).write(to: targetMarkdownURL, options: .atomic)
-            openSavedDocument(at: targetMarkdownURL, window: window)
+            openSavedDocument(at: targetMarkdownURL, window: window, openFileHandler: openFileHandler)
             return true
         } catch {
             await presentErrorAlert(
@@ -290,12 +316,17 @@ enum DocxImporter {
     private static func savePlainMarkdownAndOpen(
         _ markdown: String,
         suggestedName: String,
-        window: NSWindow?
+        window: NSWindow?,
+        initialDirectory: URL?,
+        openFileHandler: ((URL) -> Void)?
     ) async -> Bool {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.markdownText, .plainText]
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
+        if let initialDirectory {
+            panel.directoryURL = initialDirectory
+        }
         panel.title = "Save Converted Markdown"
         panel.prompt = "Save & Open"
 
@@ -315,7 +346,7 @@ enum DocxImporter {
 
         do {
             try Data(markdown.utf8).write(to: targetURL, options: .atomic)
-            openSavedDocument(at: targetURL, window: window)
+            openSavedDocument(at: targetURL, window: window, openFileHandler: openFileHandler)
             return true
         } catch {
             await presentErrorAlert(
@@ -328,7 +359,16 @@ enum DocxImporter {
     }
 
     @MainActor
-    private static func openSavedDocument(at targetURL: URL, window: NSWindow?) {
+    private static func openSavedDocument(
+        at targetURL: URL,
+        window: NSWindow?,
+        openFileHandler: ((URL) -> Void)?
+    ) {
+        if let openFileHandler {
+            openFileHandler(targetURL)
+            return
+        }
+
         NSDocumentController.shared.openDocument(
             withContentsOf: targetURL,
             display: true
