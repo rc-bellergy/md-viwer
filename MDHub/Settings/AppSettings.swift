@@ -33,6 +33,32 @@ enum EditorAppearanceChoice: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+enum AutoLockInterval: Int, CaseIterable, Identifiable {
+    case oneMinute = 1
+    case fiveMinutes = 5
+    case tenMinutes = 10
+    case thirtyMinutes = 30
+
+    var id: Int { rawValue }
+
+    var title: String {
+        switch self {
+        case .oneMinute:
+            return "1 minute"
+        case .fiveMinutes:
+            return "5 minutes"
+        case .tenMinutes:
+            return "10 minutes"
+        case .thirtyMinutes:
+            return "30 minutes"
+        }
+    }
+
+    var seconds: TimeInterval {
+        TimeInterval(rawValue * 60)
+    }
+}
+
 struct LaTeXConfig: Codable, Equatable {
     var inlineDollar: Bool
     var inlineParen: Bool
@@ -87,12 +113,19 @@ final class AppSettings: ObservableObject {
         static let editorAppearance = "editorAppearance"
         static let latexConfig = "latexConfig"
         static let authorizedImageFolderBookmarks = "authorizedImageFolderBookmarks"
+        static let recentWorkspaceFolderBookmarks = "recentWorkspaceFolderBookmarks"
         static let selectedDocxTemplateID = "selectedDocxTemplateID"
+        static let autoLockInterval = "autoLockInterval"
+        static let lockOnFileSwitch = "lockOnFileSwitch"
     }
+
+    private static let maxRecentWorkspaceFolders = 10
 
     private let userDefaults: UserDefaults
     private var bookmarkDataList: [Data] = []
     private var activeSecurityScopedURLs: [URL] = []
+    private var recentWorkspaceBookmarkDataList: [Data] = []
+    private var activeWorkspaceSecurityScopedURLs: [URL] = []
 
     @AppStorage var fontName: String
     @AppStorage var fontSize: Double
@@ -113,6 +146,8 @@ final class AppSettings: ObservableObject {
     @AppStorage var selectedThemeID: String
     @AppStorage var editorAppearance: EditorAppearanceChoice
     @AppStorage var selectedDocxTemplateID: String
+    @AppStorage var autoLockInterval: AutoLockInterval
+    @AppStorage var lockOnFileSwitch: Bool
 
     @Published var latexConfig: LaTeXConfig {
         didSet {
@@ -121,6 +156,7 @@ final class AppSettings: ObservableObject {
     }
 
     @Published private(set) var authorizedFolders: [URL] = []
+    @Published private(set) var recentWorkspaceFolders: [URL] = []
     @Published private(set) var authorizationRevision: Int = 0
 
     init(userDefaults: UserDefaults = .standard) {
@@ -145,6 +181,8 @@ final class AppSettings: ObservableObject {
         _selectedThemeID = AppStorage(wrappedValue: "one-teal", Keys.selectedThemeID, store: userDefaults)
         _editorAppearance = AppStorage(wrappedValue: .matchPreviewTheme, Keys.editorAppearance, store: userDefaults)
         _selectedDocxTemplateID = AppStorage(wrappedValue: "", Keys.selectedDocxTemplateID, store: userDefaults)
+        _autoLockInterval = AppStorage(wrappedValue: .tenMinutes, Keys.autoLockInterval, store: userDefaults)
+        _lockOnFileSwitch = AppStorage(wrappedValue: false, Keys.lockOnFileSwitch, store: userDefaults)
 
         if let data = userDefaults.data(forKey: Keys.latexConfig),
            let decoded = try? JSONDecoder().decode(LaTeXConfig.self, from: data) {
@@ -154,10 +192,14 @@ final class AppSettings: ObservableObject {
         }
 
         loadAuthorizedFolders()
+        loadRecentWorkspaceFolders()
     }
 
     deinit {
         for url in activeSecurityScopedURLs {
+            url.stopAccessingSecurityScopedResource()
+        }
+        for url in activeWorkspaceSecurityScopedURLs {
             url.stopAccessingSecurityScopedResource()
         }
     }
@@ -203,10 +245,7 @@ final class AppSettings: ObservableObject {
         for index in offsets.sorted(by: >) {
             guard authorizedFolders.indices.contains(index) else { continue }
             let removedURL = authorizedFolders[index]
-            if let activeIndex = activeSecurityScopedURLs.firstIndex(where: { $0.standardizedFileURL == removedURL.standardizedFileURL }) {
-                activeSecurityScopedURLs[activeIndex].stopAccessingSecurityScopedResource()
-                activeSecurityScopedURLs.remove(at: activeIndex)
-            }
+            stopSecurityScopedAccess(for: removedURL, in: &activeSecurityScopedURLs)
             authorizedFolders.remove(at: index)
             if bookmarkDataList.indices.contains(index) {
                 bookmarkDataList.remove(at: index)
@@ -219,18 +258,111 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    func recordRecentWorkspaceFolder(_ url: URL) {
+        let standardized = url.standardizedFileURL
+        if let existingIndex = recentWorkspaceFolders.firstIndex(where: { $0.standardizedFileURL.path == standardized.path }) {
+            guard existingIndex != 0 else { return }
+            let existingURL = recentWorkspaceFolders.remove(at: existingIndex)
+            recentWorkspaceFolders.insert(existingURL, at: 0)
+            if recentWorkspaceBookmarkDataList.indices.contains(existingIndex) {
+                let existingBookmark = recentWorkspaceBookmarkDataList.remove(at: existingIndex)
+                recentWorkspaceBookmarkDataList.insert(existingBookmark, at: 0)
+            } else if let refreshedBookmark = makeBookmarkData(for: standardized) {
+                recentWorkspaceBookmarkDataList.insert(refreshedBookmark, at: 0)
+            }
+            authorizationRevision += 1
+            persistRecentWorkspaceBookmarks()
+            return
+        }
+
+        guard let bookmark = makeBookmarkData(for: standardized) else {
+            return
+        }
+        if standardized.startAccessingSecurityScopedResource() {
+            activeWorkspaceSecurityScopedURLs.append(standardized)
+        }
+        recentWorkspaceFolders.insert(standardized, at: 0)
+        recentWorkspaceBookmarkDataList.insert(bookmark, at: 0)
+
+        while recentWorkspaceFolders.count > Self.maxRecentWorkspaceFolders {
+            let evicted = recentWorkspaceFolders.removeLast()
+            if recentWorkspaceBookmarkDataList.count > Self.maxRecentWorkspaceFolders {
+                recentWorkspaceBookmarkDataList.removeLast()
+            }
+            stopSecurityScopedAccess(for: evicted, in: &activeWorkspaceSecurityScopedURLs)
+        }
+
+        authorizationRevision += 1
+        persistRecentWorkspaceBookmarks()
+    }
+
+    func clearRecentWorkspaceFolders() {
+        let hadItems = !recentWorkspaceFolders.isEmpty || !recentWorkspaceBookmarkDataList.isEmpty
+        for url in activeWorkspaceSecurityScopedURLs {
+            url.stopAccessingSecurityScopedResource()
+        }
+        activeWorkspaceSecurityScopedURLs.removeAll()
+        recentWorkspaceFolders.removeAll()
+        recentWorkspaceBookmarkDataList.removeAll()
+        persistRecentWorkspaceBookmarks()
+        if hadItems {
+            authorizationRevision += 1
+        }
+    }
+
+    func effectiveAuthorizedFolders(including workspaceRoot: URL?) -> [URL] {
+        guard let workspaceRoot else {
+            return authorizedFolders
+        }
+        let standardizedRoot = workspaceRoot.standardizedFileURL
+        let rootPath = standardizedRoot.path
+        return [standardizedRoot] + authorizedFolders.filter { $0.standardizedFileURL.path != rootPath }
+    }
+
     private func saveLaTeXConfig() {
         guard let encoded = try? JSONEncoder().encode(latexConfig) else { return }
         userDefaults.set(encoded, forKey: Keys.latexConfig)
     }
 
     private func loadAuthorizedFolders() {
-        let storedBookmarks = userDefaults.array(forKey: Keys.authorizedImageFolderBookmarks) as? [Data] ?? []
+        let result = loadSecurityScopedBookmarks(forKey: Keys.authorizedImageFolderBookmarks, maxCount: nil)
+        authorizedFolders = result.urls
+        bookmarkDataList = result.bookmarks
+        activeSecurityScopedURLs = result.activeURLs
+        if result.needsRefresh {
+            persistBookmarks()
+        }
+    }
+
+    private func loadRecentWorkspaceFolders() {
+        let result = loadSecurityScopedBookmarks(
+            forKey: Keys.recentWorkspaceFolderBookmarks,
+            maxCount: Self.maxRecentWorkspaceFolders
+        )
+        recentWorkspaceFolders = result.urls
+        recentWorkspaceBookmarkDataList = result.bookmarks
+        activeWorkspaceSecurityScopedURLs = result.activeURLs
+        if result.needsRefresh {
+            persistRecentWorkspaceBookmarks()
+        }
+    }
+
+    private func loadSecurityScopedBookmarks(
+        forKey key: String,
+        maxCount: Int?
+    ) -> (urls: [URL], bookmarks: [Data], activeURLs: [URL], needsRefresh: Bool) {
+        let storedBookmarks = userDefaults.array(forKey: key) as? [Data] ?? []
         var resolvedURLs: [URL] = []
         var validBookmarks: [Data] = []
+        var activeURLs: [URL] = []
         var needsRefresh = false
 
         for bookmark in storedBookmarks {
+            if let maxCount, resolvedURLs.count >= maxCount {
+                needsRefresh = true
+                break
+            }
+
             var isStale = false
             guard let url = try? URL(
                 resolvingBookmarkData: bookmark,
@@ -243,8 +375,13 @@ final class AppSettings: ObservableObject {
             }
 
             let standardized = url.standardizedFileURL
+            if resolvedURLs.contains(where: { $0.path == standardized.path }) {
+                needsRefresh = true
+                continue
+            }
+
             if standardized.startAccessingSecurityScopedResource() {
-                activeSecurityScopedURLs.append(standardized)
+                activeURLs.append(standardized)
             }
 
             if isStale, let refreshed = makeBookmarkData(for: standardized) {
@@ -256,10 +393,14 @@ final class AppSettings: ObservableObject {
             resolvedURLs.append(standardized)
         }
 
-        self.authorizedFolders = resolvedURLs
-        self.bookmarkDataList = validBookmarks
-        if needsRefresh {
-            persistBookmarks()
+        return (resolvedURLs, validBookmarks, activeURLs, needsRefresh)
+    }
+
+    private func stopSecurityScopedAccess(for url: URL, in activeURLs: inout [URL]) {
+        let standardizedPath = url.standardizedFileURL.path
+        if let activeIndex = activeURLs.firstIndex(where: { $0.standardizedFileURL.path == standardizedPath }) {
+            activeURLs[activeIndex].stopAccessingSecurityScopedResource()
+            activeURLs.remove(at: activeIndex)
         }
     }
 
@@ -273,5 +414,9 @@ final class AppSettings: ObservableObject {
 
     private func persistBookmarks() {
         userDefaults.set(bookmarkDataList, forKey: Keys.authorizedImageFolderBookmarks)
+    }
+
+    private func persistRecentWorkspaceBookmarks() {
+        userDefaults.set(recentWorkspaceBookmarkDataList, forKey: Keys.recentWorkspaceFolderBookmarks)
     }
 }
