@@ -65,6 +65,9 @@
 		F20000000000000000000016 /* DocxImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000016 /* DocxImporter.swift */; };
 		F20000000000000000000017 /* DocxImportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000017 /* DocxImportSheet.swift */; };
 		F20000000000000000000018 /* DocxImporterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000018 /* DocxImporterTests.swift */; };
+		F20000000000000000000019 /* SecureKeyBuffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000019 /* SecureKeyBuffer.swift */; };
+		F2000000000000000000001A /* EncryptedNoteCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000001A /* EncryptedNoteCodec.swift */; };
+		F2000000000000000000001B /* EncryptedNoteCodecTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000001B /* EncryptedNoteCodecTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -138,6 +141,9 @@
 		F10000000000000000000016 /* DocxImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocxImporter.swift; sourceTree = "<group>"; };
 		F10000000000000000000017 /* DocxImportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocxImportSheet.swift; sourceTree = "<group>"; };
 		F10000000000000000000018 /* DocxImporterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocxImporterTests.swift; sourceTree = "<group>"; };
+		F10000000000000000000019 /* SecureKeyBuffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecureKeyBuffer.swift; sourceTree = "<group>"; };
+		F1000000000000000000001A /* EncryptedNoteCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncryptedNoteCodec.swift; sourceTree = "<group>"; };
+		F1000000000000000000001B /* EncryptedNoteCodecTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncryptedNoteCodecTests.swift; sourceTree = "<group>"; };
 		F6E5D4C3B2A10987654321FE /* AppSettingsAndThemeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettingsAndThemeTests.swift; sourceTree = "<group>"; };
 		FF1E9FC25C5BD43DEDAA2D39 /* MDHubApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MDHubApp.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -250,6 +256,7 @@
 				F10000000000000000000010 /* ExcelImporterTests.swift */,
 				F10000000000000000000012 /* TOCHeadingExtractorTests.swift */,
 				F10000000000000000000018 /* DocxImporterTests.swift */,
+				F1000000000000000000001B /* EncryptedNoteCodecTests.swift */,
 			);
 			path = MDHubTests;
 			sourceTree = "<group>";
@@ -260,6 +267,8 @@
 				4AA6A9D47361328094859E0B /* UTType+Markdown.swift */,
 				8E193C894EC56AFA02351A41 /* MarkdownDocument.swift */,
 				F10000000000000000000011 /* TOCHeadingExtractor.swift */,
+				F10000000000000000000019 /* SecureKeyBuffer.swift */,
+				F1000000000000000000001A /* EncryptedNoteCodec.swift */,
 			);
 			path = Document;
 			sourceTree = "<group>";
@@ -478,6 +487,8 @@
 				F20000000000000000000015 /* DocxMarkdownConverter.swift in Sources */,
 				F20000000000000000000016 /* DocxImporter.swift in Sources */,
 				F20000000000000000000017 /* DocxImportSheet.swift in Sources */,
+				F20000000000000000000019 /* SecureKeyBuffer.swift in Sources */,
+				F2000000000000000000001A /* EncryptedNoteCodec.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -495,6 +506,7 @@
 				F20000000000000000000010 /* ExcelImporterTests.swift in Sources */,
 				F20000000000000000000012 /* TOCHeadingExtractorTests.swift in Sources */,
 				F20000000000000000000018 /* DocxImporterTests.swift in Sources */,
+				F2000000000000000000001B /* EncryptedNoteCodecTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
