@@ -395,4 +395,168 @@ final class WorkspaceSessionTests: XCTestCase {
         XCTAssertFalse(session.keyStore.isUnlocked(renamedURL))
         XCTAssertEqual(sanitizeCount, 2)
     }
+
+    func testLockAllNotesImmediatelyDuringInFlightUnlockPreventsUnlockingAndBlocksReentrancy() async throws {
+        let secretURL = tempRoot.appendingPathComponent("inflight.mdenc")
+        let password = "inflight-password"
+        let sealed = try EncryptedNoteCodec.seal(plaintext: "must stay locked", password: password)
+        defer { sealed.keyBuffer.zeroize() }
+        try sealed.armoredData.write(to: secretURL)
+
+        let session = WorkspaceSession(settings: settings, idleTimerScheduler: false)
+        try session.openSingleFile(secretURL)
+        XCTAssertEqual(session.documentState, .lockedEncrypted(secretURL.standardizedFileURL))
+
+        let unlockTask = Task {
+            await session.unlockActiveNote(password: password)
+        }
+
+        // Wait until PBKDF2 work is active on the background task.
+        var attempts = 0
+        while !session.isPerformingCryptoWork && attempts < 200 {
+            attempts += 1
+            await Task.yield()
+        }
+        XCTAssertTrue(session.isPerformingCryptoWork, "Expected unlockActiveNote to enter crypto work state")
+
+        // Concurrent re-entrant unlock must be blocked immediately.
+        let concurrentResult = await session.unlockActiveNote(password: password)
+        XCTAssertFalse(concurrentResult)
+        XCTAssertEqual(
+            session.unlockErrorMessage,
+            WorkspaceSessionError.cryptoOperationInProgress.localizedDescription
+        )
+
+        // Lock while the first PBKDF2 operation is still in flight.
+        session.lockAllNotesImmediately()
+        let firstResult = await unlockTask.value
+
+        XCTAssertFalse(firstResult)
+        XCTAssertEqual(session.documentState, .lockedEncrypted(secretURL.standardizedFileURL))
+        XCTAssertEqual(session.text, "")
+        XCTAssertFalse(session.keyStore.isUnlocked(secretURL))
+        XCTAssertFalse(session.isPerformingCryptoWork)
+
+        // Also verify lockAllNotesImmediately preserves auto-save failure details while still locking.
+        let unlocked = await session.unlockActiveNote(password: password)
+        XCTAssertTrue(unlocked)
+        session.updateEditorText("unsaved-readonly-edit")
+        XCTAssertEqual(chmod(secretURL.path, 0o444), 0)
+        defer { _ = chmod(secretURL.path, 0o644) }
+
+        session.lockAllNotesImmediately()
+        XCTAssertEqual(session.documentState, .lockedEncrypted(secretURL.standardizedFileURL))
+        XCTAssertEqual(session.text, "")
+        XCTAssertFalse(session.isDirty)
+        XCTAssertFalse(session.keyStore.isUnlocked(secretURL))
+        XCTAssertTrue(session.unlockErrorMessage?.contains("Auto-save before lock failed:") == true)
+    }
+
+    func testExternalDeletionAlertRecoveryAndReloadFromDisk() async throws {
+        let noteURL = tempRoot.appendingPathComponent("note.md")
+        try Data("initial-disk".utf8).write(to: noteURL)
+
+        let session = WorkspaceSession(settings: settings, idleTimerScheduler: false)
+        session.openFolder(tempRoot)
+        try session.openSingleFile(noteURL)
+        session.updateEditorText("dirty-in-memory")
+
+        // Delete active dirty file externally and refresh tree -> keeps text in memory and sets alert.
+        try FileManager.default.removeItem(at: noteURL)
+        session.folderTree.refresh()
+        XCTAssertEqual(session.externalDeletionAlertFileName, "note.md")
+        XCTAssertEqual(session.text, "dirty-in-memory")
+        XCTAssertTrue(session.isDirty)
+
+        // Saving recreates the file and clears the alert.
+        try session.saveActiveDocument()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: noteURL.path))
+        XCTAssertEqual(try String(contentsOf: noteURL, encoding: .utf8), "dirty-in-memory")
+        XCTAssertNil(session.externalDeletionAlertFileName)
+        XCTAssertFalse(session.isDirty)
+
+        // Reloading from disk discards local dirty edits and reads latest disk contents.
+        try Data("updated-externally".utf8).write(to: noteURL)
+        session.updateEditorText("local-change-to-discard")
+        try session.reloadActiveDocumentFromDisk()
+        XCTAssertEqual(session.text, "updated-externally")
+        XCTAssertFalse(session.isDirty)
+
+        // Reloading an unlocked encrypted note also pulls latest disk plaintext.
+        let secretURL = tempRoot.appendingPathComponent("reload.mdenc")
+        let password = "reload-password"
+        try await session.createNewEncryptedNote(at: secretURL, password: password, initialText: "secret-v1")
+        let unlockedSession = try XCTUnwrap(session.keyStore.session(for: secretURL))
+        let updatedArmored = try EncryptedNoteCodec.seal(
+            plaintext: "secret-v2-on-disk",
+            keyBuffer: unlockedSession.keyBuffer,
+            salt: unlockedSession.salt,
+            iterations: unlockedSession.iterations
+        )
+        try updatedArmored.write(to: secretURL)
+        session.updateEditorText("secret-local-dirty")
+        try session.reloadActiveDocumentFromDisk()
+        XCTAssertEqual(session.text, "secret-v2-on-disk")
+        XCTAssertFalse(session.isDirty)
+    }
+
+    func testOpenFolderPreservesActiveInsideFileAndExpandsToReveal() throws {
+        let subURL = tempRoot.appendingPathComponent("sub", isDirectory: true)
+        let nestedURL = subURL.appendingPathComponent("nested", isDirectory: true)
+        let deepURL = nestedURL.appendingPathComponent("deep.md")
+        try FileManager.default.createDirectory(at: nestedURL, withIntermediateDirectories: true)
+        try Data("# Deep Note".utf8).write(to: deepURL)
+
+        let session = WorkspaceSession(settings: settings, idleTimerScheduler: false)
+        try session.openSingleFile(deepURL)
+        session.openFolder(tempRoot)
+
+        XCTAssertEqual(session.activeFileURL, deepURL.standardizedFileURL)
+        XCTAssertEqual(session.documentState, .editingPlaintext)
+        XCTAssertEqual(session.text, "# Deep Note")
+        XCTAssertTrue(session.isSidebarVisible)
+        XCTAssertEqual(session.sidebarTab, .files)
+        XCTAssertTrue(session.folderTree.isExpanded(subURL))
+        XCTAssertTrue(session.folderTree.isExpanded(nestedURL))
+    }
+
+    func testSelectFileInWorkspaceResolveUnsavedUntitledDecisions() async throws {
+        let targetURL = tempRoot.appendingPathComponent("target.md")
+        let savedUntitledURL = tempRoot.appendingPathComponent("saved-untitled.md")
+        try Data("# Target".utf8).write(to: targetURL)
+
+        let session = WorkspaceSession(settings: settings, idleTimerScheduler: false)
+        session.startNewUntitledPlainNote()
+        session.updateEditorText("untitled-draft")
+
+        // .cancel keeps the dirty untitled document active.
+        _ = try await session.selectFileInWorkspace(targetURL) {
+            .cancel
+        }
+        XCTAssertNil(session.activeFileURL)
+        XCTAssertEqual(session.text, "untitled-draft")
+        XCTAssertTrue(session.isDirty)
+
+        // .discard switches to target without writing the untitled note.
+        let discardKind = try await session.selectFileInWorkspace(targetURL) {
+            .discard
+        }
+        XCTAssertEqual(discardKind, .markdownOrText)
+        XCTAssertEqual(session.activeFileURL, targetURL.standardizedFileURL)
+        XCTAssertEqual(session.text, "# Target")
+        XCTAssertFalse(session.isDirty)
+
+        // .save(destinationURL:) writes the untitled note first, then switches to target.
+        session.startNewUntitledPlainNote()
+        session.updateEditorText("saved-from-prompt")
+        let saveKind = try await session.selectFileInWorkspace(targetURL) {
+            .save(destinationURL: savedUntitledURL)
+        }
+        XCTAssertEqual(saveKind, .markdownOrText)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: savedUntitledURL.path))
+        XCTAssertEqual(try String(contentsOf: savedUntitledURL, encoding: .utf8), "saved-from-prompt")
+        XCTAssertEqual(session.activeFileURL, targetURL.standardizedFileURL)
+        XCTAssertEqual(session.text, "# Target")
+        XCTAssertFalse(session.isDirty)
+    }
 }

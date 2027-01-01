@@ -28,6 +28,8 @@ enum WorkspaceSessionError: LocalizedError, Equatable {
     case activeDocumentLocked
     case notAnEncryptedDocument
     case notAPlaintextDocument
+    case cryptoOperationInProgress
+    case staleCryptoOperation
 
     var errorDescription: String? {
         switch self {
@@ -41,6 +43,10 @@ enum WorkspaceSessionError: LocalizedError, Equatable {
             return "This action requires an encrypted note (.mdenc)."
         case .notAPlaintextDocument:
             return "This action requires a saved plaintext Markdown or text note."
+        case .cryptoOperationInProgress:
+            return "Another encryption or decryption operation is already in progress."
+        case .staleCryptoOperation:
+            return "The workspace changed while the cryptographic operation was running. Please try again."
         }
     }
 }
@@ -82,6 +88,9 @@ final class WorkspaceSession: ObservableObject {
     private var activeRootSecurityScopedURL: URL?
     private var idleTimerTask: Task<Void, Never>?
     private var folderTreeCancellable: AnyCancellable?
+    private var activeCryptoOperationCount: Int = 0
+    private var lockGeneration: UInt64 = 0
+    private var stateRevision: UInt64 = 0
 
     init(
         initialText: String = MarkdownDocument.defaultTemplate,
@@ -136,7 +145,7 @@ final class WorkspaceSession: ObservableObject {
         guard isEditingEncrypted || hasTrackedUnlockedKeys() else {
             return
         }
-        lockAllNotesImmediately(reportSaveFailure: true)
+        lockAllNotesImmediately()
     }
 
     // MARK: - Editor & Workspace State
@@ -149,17 +158,13 @@ final class WorkspaceSession: ObservableObject {
             text = newText
             isDirty = true
             isInitialUntitledTemplate = false
+            stateRevision &+= 1
         }
         userDidInteract()
     }
 
     func startNewUntitledPlainNote() {
-        if case .editingEncrypted(let currentURL) = documentState {
-            onSanitizeEditorAndPreview?()
-            if settings.lockOnFileSwitch {
-                lockKeyAndUntrack(for: currentURL)
-            }
-        }
+        sanitizeAndOptionallyLockIfLeavingEncrypted(targetURL: nil)
 
         activeFileURL = nil
         documentState = .editingPlaintext
@@ -168,6 +173,7 @@ final class WorkspaceSession: ObservableObject {
         isInitialUntitledTemplate = false
         unlockErrorMessage = nil
         externalDeletionAlertFileName = nil
+        stateRevision &+= 1
         userDidInteract()
     }
 
@@ -175,14 +181,15 @@ final class WorkspaceSession: ObservableObject {
         let standardizedFolder = standardized(folderURL)
         let needsNewScope = activeRootSecurityScopedURL.map { !isSamePath($0, standardizedFolder) } ?? true
         if needsNewScope {
-            let didStart = standardizedFolder.startAccessingSecurityScopedResource()
+            // Start access on the original URL so macOS preserves its security-scope token.
+            let didStart = folderURL.startAccessingSecurityScopedResource()
             stopActiveRootSecurityScope()
             if didStart {
-                activeRootSecurityScopedURL = standardizedFolder
+                activeRootSecurityScopedURL = folderURL
             }
         }
 
-        settings.recordRecentWorkspaceFolder(standardizedFolder)
+        settings.recordRecentWorkspaceFolder(folderURL)
 
         let wasCleanUntitled = isCleanInitialUntitledSession
         folderTree.setRootFolder(standardizedFolder)
@@ -201,12 +208,14 @@ final class WorkspaceSession: ObservableObject {
 
         isSidebarVisible = true
         sidebarTab = .files
+        stateRevision &+= 1
         userDidInteract()
     }
 
     func closeFolder() {
         stopActiveRootSecurityScope()
         folderTree.setRootFolder(nil)
+        stateRevision &+= 1
         userDidInteract()
     }
 
@@ -214,6 +223,17 @@ final class WorkspaceSession: ObservableObject {
 
     func openSingleFile(_ fileURL: URL) throws {
         let normalizedURL = standardized(fileURL)
+        let isSwitchingFile = activeFileURL.map { !isSamePath($0, normalizedURL) } ?? true
+
+        if isSwitchingFile, activeFileURL != nil, isDirty {
+            switch documentState {
+            case .editingPlaintext, .editingEncrypted:
+                try saveActiveDocument()
+            case .emptyWorkspace, .lockedEncrypted:
+                break
+            }
+        }
+
         let kind = UTType.workspaceFileKind(for: normalizedURL)
 
         switch kind {
@@ -222,13 +242,7 @@ final class WorkspaceSession: ObservableObject {
                 let armoredData = try MarkdownDocument.loadData(from: normalizedURL)
                 let opened = try EncryptedNoteCodec.open(armoredData: armoredData, keyBuffer: existingSession.keyBuffer)
 
-                if case .editingEncrypted(let previousURL) = documentState, !isSamePath(previousURL, normalizedURL) {
-                    onSanitizeEditorAndPreview?()
-                    if settings.lockOnFileSwitch {
-                        lockKeyAndUntrack(for: previousURL)
-                    }
-                }
-
+                sanitizeAndOptionallyLockIfLeavingEncrypted(targetURL: normalizedURL)
                 keyStore.store(
                     keyBuffer: existingSession.keyBuffer,
                     salt: opened.salt,
@@ -243,13 +257,13 @@ final class WorkspaceSession: ObservableObject {
                 isInitialUntitledTemplate = false
                 unlockErrorMessage = nil
                 externalDeletionAlertFileName = nil
+                stateRevision &+= 1
             } else {
-                if case .editingEncrypted(let previousURL) = documentState,
-                   !isSamePath(previousURL, normalizedURL),
-                   settings.lockOnFileSwitch {
-                    lockKeyAndUntrack(for: previousURL)
+                let wasEditingEncrypted = isEditingEncrypted
+                sanitizeAndOptionallyLockIfLeavingEncrypted(targetURL: normalizedURL)
+                if !wasEditingEncrypted {
+                    onSanitizeEditorAndPreview?()
                 }
-                onSanitizeEditorAndPreview?()
                 activeFileURL = normalizedURL
                 documentState = .lockedEncrypted(normalizedURL)
                 text = ""
@@ -257,16 +271,12 @@ final class WorkspaceSession: ObservableObject {
                 isInitialUntitledTemplate = false
                 unlockErrorMessage = nil
                 externalDeletionAlertFileName = nil
+                stateRevision &+= 1
             }
 
         case .markdownOrText, .importableDocx, .importableXlsx, .other:
             let content = try MarkdownDocument.loadText(from: normalizedURL)
-            if case .editingEncrypted(let previousURL) = documentState, !isSamePath(previousURL, normalizedURL) {
-                onSanitizeEditorAndPreview?()
-                if settings.lockOnFileSwitch {
-                    lockKeyAndUntrack(for: previousURL)
-                }
-            }
+            sanitizeAndOptionallyLockIfLeavingEncrypted(targetURL: normalizedURL)
             activeFileURL = normalizedURL
             documentState = .editingPlaintext
             text = content
@@ -274,6 +284,7 @@ final class WorkspaceSession: ObservableObject {
             isInitialUntitledTemplate = false
             unlockErrorMessage = nil
             externalDeletionAlertFileName = nil
+            stateRevision &+= 1
         }
 
         if let rootFolderURL, isURL(normalizedURL, equalOrInside: rootFolderURL) {
@@ -346,6 +357,7 @@ final class WorkspaceSession: ObservableObject {
             isInitialUntitledTemplate = false
             unlockErrorMessage = nil
             externalDeletionAlertFileName = nil
+            stateRevision &+= 1
             userDidInteract()
             return .markdownOrText
 
@@ -373,10 +385,12 @@ final class WorkspaceSession: ObservableObject {
                     isInitialUntitledTemplate = false
                     unlockErrorMessage = nil
                     externalDeletionAlertFileName = nil
+                    stateRevision &+= 1
                     userDidInteract()
                     return .encryptedNote
                 } catch let cryptoError as EncryptedNoteError {
                     sanitizeAndOptionallyLockIfLeavingEncrypted(targetURL: normalizedTarget)
+                    lockGeneration &+= 1
                     lockKeyAndUntrack(for: normalizedTarget)
                     onSanitizeEditorAndPreview?()
 
@@ -387,6 +401,7 @@ final class WorkspaceSession: ObservableObject {
                     isInitialUntitledTemplate = false
                     unlockErrorMessage = cryptoError.localizedDescription
                     externalDeletionAlertFileName = nil
+                    stateRevision &+= 1
                     userDidInteract()
                     return .encryptedNote
                 }
@@ -404,6 +419,7 @@ final class WorkspaceSession: ObservableObject {
                 isInitialUntitledTemplate = false
                 unlockErrorMessage = nil
                 externalDeletionAlertFileName = nil
+                stateRevision &+= 1
                 userDidInteract()
                 return .encryptedNote
             }
@@ -434,6 +450,7 @@ final class WorkspaceSession: ObservableObject {
             isDirty = false
             isInitialUntitledTemplate = false
             externalDeletionAlertFileName = nil
+            stateRevision &+= 1
             userDidInteract()
 
         case .editingEncrypted(let currentURL):
@@ -450,6 +467,7 @@ final class WorkspaceSession: ObservableObject {
             try MarkdownDocument.saveData(armoredData, to: currentURL)
             isDirty = false
             externalDeletionAlertFileName = nil
+            stateRevision &+= 1
             userDidInteract()
         }
     }
@@ -471,6 +489,7 @@ final class WorkspaceSession: ObservableObject {
             isDirty = false
             isInitialUntitledTemplate = false
             externalDeletionAlertFileName = nil
+            stateRevision &+= 1
             if rootFolderURL != nil {
                 folderTree.refresh()
             }
@@ -505,6 +524,7 @@ final class WorkspaceSession: ObservableObject {
             documentState = .editingEncrypted(finalURL)
             isDirty = false
             externalDeletionAlertFileName = nil
+            stateRevision &+= 1
             if rootFolderURL != nil {
                 folderTree.refresh()
             }
@@ -529,6 +549,7 @@ final class WorkspaceSession: ObservableObject {
             text = loadedText
             isDirty = false
             externalDeletionAlertFileName = nil
+            stateRevision &+= 1
             userDidInteract()
 
         case .editingEncrypted:
@@ -547,6 +568,7 @@ final class WorkspaceSession: ObservableObject {
             text = opened.plaintext
             isDirty = false
             externalDeletionAlertFileName = nil
+            stateRevision &+= 1
             userDidInteract()
         }
     }
@@ -557,10 +579,14 @@ final class WorkspaceSession: ObservableObject {
         guard case .lockedEncrypted(let noteURL) = documentState else {
             return false
         }
+        guard beginCryptoOperation() else {
+            unlockErrorMessage = WorkspaceSessionError.cryptoOperationInProgress.localizedDescription
+            return false
+        }
+        defer { endCryptoOperation() }
 
-        isPerformingCryptoWork = true
+        let startLockGeneration = lockGeneration
         unlockErrorMessage = nil
-        defer { isPerformingCryptoWork = false }
 
         let armoredData: Data
         do {
@@ -575,8 +601,9 @@ final class WorkspaceSession: ObservableObject {
                 try EncryptedNoteCodec.open(armoredData: armoredData, password: password)
             }.value
 
-            // Zeroize and discard if the user switched away while PBKDF2 was running.
-            guard case .lockedEncrypted(let currentURL) = documentState,
+            // Zeroize and discard if a lock occurred or the user switched away while PBKDF2 was running.
+            guard lockGeneration == startLockGeneration,
+                  case .lockedEncrypted(let currentURL) = documentState,
                   isSamePath(currentURL, noteURL) else {
                 output.keyBuffer.zeroize()
                 return false
@@ -596,10 +623,12 @@ final class WorkspaceSession: ObservableObject {
             isInitialUntitledTemplate = false
             unlockErrorMessage = nil
             externalDeletionAlertFileName = nil
+            stateRevision &+= 1
             userDidInteract()
             return true
         } catch {
-            if case .lockedEncrypted(let currentURL) = documentState,
+            if lockGeneration == startLockGeneration,
+               case .lockedEncrypted(let currentURL) = documentState,
                isSamePath(currentURL, noteURL) {
                 unlockErrorMessage = error.localizedDescription
             }
@@ -616,6 +645,8 @@ final class WorkspaceSession: ObservableObject {
             try saveActiveDocument()
         }
 
+        lockGeneration &+= 1
+        stateRevision &+= 1
         onSanitizeEditorAndPreview?()
         lockKeyAndUntrack(for: currentURL)
         text = ""
@@ -633,11 +664,40 @@ final class WorkspaceSession: ObservableObject {
             try lockActiveNote()
             return
         }
+        lockGeneration &+= 1
         lockKeyAndUntrack(for: normalizedURL)
     }
 
     func lockAllNotesImmediately() {
-        lockAllNotesImmediately(reportSaveFailure: false)
+        lockGeneration &+= 1
+        stateRevision &+= 1
+
+        var saveFailureMessage: String?
+
+        if case .editingEncrypted(let currentURL) = documentState {
+            if isDirty {
+                do {
+                    try saveActiveDocument()
+                } catch {
+                    saveFailureMessage = error.localizedDescription
+                }
+            }
+            onSanitizeEditorAndPreview?()
+            text = ""
+            isDirty = false
+            unlockErrorMessage = saveFailureMessage.map { "Auto-save before lock failed: \($0)" }
+            documentState = .lockedEncrypted(currentURL)
+            activeFileURL = currentURL
+        } else if case .lockedEncrypted = documentState {
+            onSanitizeEditorAndPreview?()
+            text = ""
+            isDirty = false
+        } else if hasTrackedUnlockedKeys() {
+            onSanitizeEditorAndPreview?()
+        }
+
+        keyStore.lockAll()
+        trackedEncryptedURLs.removeAll()
     }
 
     func createNewEncryptedNote(at targetURL: URL, password: String, initialText: String = "") async throws {
@@ -645,13 +705,27 @@ final class WorkspaceSession: ObservableObject {
         guard !FileManager.default.fileExists(atPath: normalizedTarget.path) else {
             throw WorkspaceSessionError.targetFileAlreadyExists(normalizedTarget.lastPathComponent)
         }
+        guard beginCryptoOperation() else {
+            throw WorkspaceSessionError.cryptoOperationInProgress
+        }
+        defer { endCryptoOperation() }
 
-        isPerformingCryptoWork = true
-        defer { isPerformingCryptoWork = false }
+        let startLockGeneration = lockGeneration
+        let startStateRevision = stateRevision
 
         let sealed = try await Task.detached(priority: .userInitiated) {
             try EncryptedNoteCodec.seal(plaintext: initialText, password: password)
         }.value
+
+        guard lockGeneration == startLockGeneration,
+              stateRevision == startStateRevision else {
+            sealed.keyBuffer.zeroize()
+            throw WorkspaceSessionError.staleCryptoOperation
+        }
+        guard !FileManager.default.fileExists(atPath: normalizedTarget.path) else {
+            sealed.keyBuffer.zeroize()
+            throw WorkspaceSessionError.targetFileAlreadyExists(normalizedTarget.lastPathComponent)
+        }
 
         do {
             try MarkdownDocument.saveData(sealed.armoredData, to: normalizedTarget)
@@ -675,6 +749,7 @@ final class WorkspaceSession: ObservableObject {
         isInitialUntitledTemplate = false
         unlockErrorMessage = nil
         externalDeletionAlertFileName = nil
+        stateRevision &+= 1
 
         if rootFolderURL != nil {
             folderTree.refresh()
@@ -692,18 +767,38 @@ final class WorkspaceSession: ObservableObject {
         guard !FileManager.default.fileExists(atPath: targetURL.path) else {
             throw WorkspaceSessionError.targetFileAlreadyExists(targetURL.lastPathComponent)
         }
+        guard beginCryptoOperation() else {
+            throw WorkspaceSessionError.cryptoOperationInProgress
+        }
+        defer { endCryptoOperation() }
 
+        let startLockGeneration = lockGeneration
+        let startStateRevision = stateRevision
         let plaintextSnapshot = text
-        isPerformingCryptoWork = true
-        defer { isPerformingCryptoWork = false }
 
         let sealed = try await Task.detached(priority: .userInitiated) {
             try EncryptedNoteCodec.seal(plaintext: plaintextSnapshot, password: password)
         }.value
 
+        guard lockGeneration == startLockGeneration,
+              stateRevision == startStateRevision,
+              documentState == .editingPlaintext,
+              let currentURL = activeFileURL,
+              isSamePath(currentURL, oldURL),
+              FileManager.default.fileExists(atPath: oldURL.path) else {
+            sealed.keyBuffer.zeroize()
+            throw WorkspaceSessionError.staleCryptoOperation
+        }
+        guard !FileManager.default.fileExists(atPath: targetURL.path) else {
+            sealed.keyBuffer.zeroize()
+            throw WorkspaceSessionError.targetFileAlreadyExists(targetURL.lastPathComponent)
+        }
+
+        var didWriteTarget = false
         var didVerifyTarget = false
         do {
             try MarkdownDocument.saveData(sealed.armoredData, to: targetURL)
+            didWriteTarget = true
             let reloadedData = try MarkdownDocument.loadData(from: targetURL)
             let verified = try EncryptedNoteCodec.open(armoredData: reloadedData, keyBuffer: sealed.keyBuffer)
             guard verified.plaintext == plaintextSnapshot else {
@@ -713,7 +808,7 @@ final class WorkspaceSession: ObservableObject {
             // Permanently remove plaintext file instead of moving it to Trash.
             try FileManager.default.removeItem(at: oldURL)
         } catch {
-            if !didVerifyTarget {
+            if didWriteTarget && !didVerifyTarget {
                 try? FileManager.default.removeItem(at: targetURL)
             }
             sealed.keyBuffer.zeroize()
@@ -735,6 +830,7 @@ final class WorkspaceSession: ObservableObject {
         isInitialUntitledTemplate = false
         unlockErrorMessage = nil
         externalDeletionAlertFileName = nil
+        stateRevision &+= 1
         folderTree.refresh()
         userDidInteract()
         return targetURL
@@ -749,6 +845,10 @@ final class WorkspaceSession: ObservableObject {
         guard UTType.workspaceFileKind(for: normalizedURL) == .encryptedNote else {
             throw WorkspaceSessionError.notAnEncryptedDocument
         }
+        guard beginCryptoOperation() else {
+            throw WorkspaceSessionError.cryptoOperationInProgress
+        }
+        defer { endCryptoOperation() }
 
         let isActiveEditing: Bool
         if case .editingEncrypted(let currentURL) = documentState, isSamePath(currentURL, normalizedURL) {
@@ -760,11 +860,11 @@ final class WorkspaceSession: ObservableObject {
             isActiveEditing = false
         }
 
+        let wasUnlocked = keyStore.isUnlocked(normalizedURL)
+        let startLockGeneration = lockGeneration
+        let startStateRevision = stateRevision
         let armoredData = try MarkdownDocument.loadData(from: normalizedURL)
         let sourcePlaintextOverride = isActiveEditing ? text : nil
-
-        isPerformingCryptoWork = true
-        defer { isPerformingCryptoWork = false }
 
         let rekeyed = try await Task.detached(priority: .userInitiated) {
             let unlocked = try EncryptedNoteCodec.open(armoredData: armoredData, password: currentPassword)
@@ -773,6 +873,20 @@ final class WorkspaceSession: ObservableObject {
             return try EncryptedNoteCodec.seal(plaintext: plaintextToSeal, password: newPassword)
         }.value
 
+        guard FileManager.default.fileExists(atPath: normalizedURL.path) else {
+            rekeyed.keyBuffer.zeroize()
+            throw WorkspaceSessionError.staleCryptoOperation
+        }
+        if isActiveEditing {
+            guard lockGeneration == startLockGeneration,
+                  stateRevision == startStateRevision,
+                  case .editingEncrypted(let currentURL) = documentState,
+                  isSamePath(currentURL, normalizedURL) else {
+                rekeyed.keyBuffer.zeroize()
+                throw WorkspaceSessionError.staleCryptoOperation
+            }
+        }
+
         do {
             try MarkdownDocument.saveData(rekeyed.armoredData, to: normalizedURL)
         } catch {
@@ -780,7 +894,7 @@ final class WorkspaceSession: ObservableObject {
             throw error
         }
 
-        if keyStore.isUnlocked(normalizedURL) || isActiveEditing {
+        if lockGeneration == startLockGeneration && (wasUnlocked || isActiveEditing) {
             keyStore.store(
                 keyBuffer: rekeyed.keyBuffer,
                 salt: rekeyed.salt,
@@ -792,9 +906,10 @@ final class WorkspaceSession: ObservableObject {
             rekeyed.keyBuffer.zeroize()
         }
 
-        if isActiveEditing {
+        if isActiveEditing && lockGeneration == startLockGeneration && stateRevision == startStateRevision {
             isDirty = false
             unlockErrorMessage = nil
+            stateRevision &+= 1
         }
         userDidInteract()
     }
@@ -809,7 +924,12 @@ final class WorkspaceSession: ObservableObject {
         guard !FileManager.default.fileExists(atPath: targetURL.path) else {
             throw WorkspaceSessionError.targetFileAlreadyExists(targetURL.lastPathComponent)
         }
+        guard beginCryptoOperation() else {
+            throw WorkspaceSessionError.cryptoOperationInProgress
+        }
+        defer { endCryptoOperation() }
 
+        let isActive = activeFileURL.map { isSamePath($0, normalizedURL) } ?? false
         let isActiveEncrypted: Bool
         if case .editingEncrypted(let currentURL) = documentState, isSamePath(currentURL, normalizedURL) {
             isActiveEncrypted = true
@@ -820,10 +940,9 @@ final class WorkspaceSession: ObservableObject {
             isActiveEncrypted = false
         }
 
+        let startLockGeneration = lockGeneration
+        let startStateRevision = stateRevision
         let armoredData = try MarkdownDocument.loadData(from: normalizedURL)
-
-        isPerformingCryptoWork = true
-        defer { isPerformingCryptoWork = false }
 
         let decryptedPlaintext = try await Task.detached(priority: .userInitiated) {
             let unlocked = try EncryptedNoteCodec.open(armoredData: armoredData, password: password)
@@ -831,12 +950,27 @@ final class WorkspaceSession: ObservableObject {
             return unlocked.plaintext
         }.value
 
+        guard FileManager.default.fileExists(atPath: normalizedURL.path) else {
+            throw WorkspaceSessionError.staleCryptoOperation
+        }
+        guard !FileManager.default.fileExists(atPath: targetURL.path) else {
+            throw WorkspaceSessionError.targetFileAlreadyExists(targetURL.lastPathComponent)
+        }
+        if isActive {
+            guard lockGeneration == startLockGeneration,
+                  stateRevision == startStateRevision,
+                  let currentURL = activeFileURL,
+                  isSamePath(currentURL, normalizedURL) else {
+                throw WorkspaceSessionError.staleCryptoOperation
+            }
+        }
+
         try MarkdownDocument.saveText(decryptedPlaintext, to: targetURL)
         try FileManager.default.removeItem(at: normalizedURL)
 
         lockKeyAndUntrack(for: normalizedURL)
 
-        if isActiveEncrypted || (activeFileURL.map { isSamePath($0, normalizedURL) } ?? false) {
+        if isActiveEncrypted || isActive {
             onSanitizeEditorAndPreview?()
             activeFileURL = targetURL
             documentState = .editingPlaintext
@@ -845,6 +979,7 @@ final class WorkspaceSession: ObservableObject {
             isInitialUntitledTemplate = false
             unlockErrorMessage = nil
             externalDeletionAlertFileName = nil
+            stateRevision &+= 1
         }
 
         folderTree.refresh()
@@ -882,22 +1017,32 @@ final class WorkspaceSession: ObservableObject {
                 break
             }
         }
+        stateRevision &+= 1
     }
 
     func handleItemTrashed(at trashedURL: URL) {
         let normalizedTrashed = standardized(trashedURL)
+        var didLockAnyKey = false
 
         for trackedURL in Array(trackedEncryptedURLs) {
             if relocatedURL(for: trackedURL, from: normalizedTrashed, to: normalizedTrashed) != nil {
                 lockKeyAndUntrack(for: trackedURL)
+                didLockAnyKey = true
             }
         }
-        keyStore.lock(url: normalizedTrashed)
+        if keyStore.isUnlocked(normalizedTrashed) {
+            keyStore.lock(url: normalizedTrashed)
+            didLockAnyKey = true
+        }
+        if didLockAnyKey {
+            lockGeneration &+= 1
+        }
 
         if let current = activeFileURL,
            relocatedURL(for: current, from: normalizedTrashed, to: normalizedTrashed) != nil {
             switch documentState {
             case .editingEncrypted, .lockedEncrypted:
+                lockGeneration &+= 1
                 onSanitizeEditorAndPreview?()
             case .editingPlaintext, .emptyWorkspace:
                 break
@@ -910,6 +1055,7 @@ final class WorkspaceSession: ObservableObject {
             unlockErrorMessage = nil
             externalDeletionAlertFileName = nil
         }
+        stateRevision &+= 1
     }
 
     // MARK: - Private Helpers
@@ -921,44 +1067,30 @@ final class WorkspaceSession: ObservableObject {
         return false
     }
 
-    private func lockAllNotesImmediately(reportSaveFailure: Bool) {
-        var saveFailureMessage: String?
-
-        if case .editingEncrypted(let currentURL) = documentState {
-            if isDirty {
-                do {
-                    try saveActiveDocument()
-                } catch {
-                    saveFailureMessage = error.localizedDescription
-                }
-            }
-            onSanitizeEditorAndPreview?()
-            text = ""
-            isDirty = false
-            unlockErrorMessage = reportSaveFailure
-                ? saveFailureMessage.map { "Auto-save before lock failed: \($0)" }
-                : nil
-            documentState = .lockedEncrypted(currentURL)
-            activeFileURL = currentURL
-        } else if case .lockedEncrypted = documentState {
-            onSanitizeEditorAndPreview?()
-            text = ""
-            isDirty = false
-        } else if hasTrackedUnlockedKeys() {
-            onSanitizeEditorAndPreview?()
+    private func beginCryptoOperation() -> Bool {
+        guard activeCryptoOperationCount == 0 else {
+            return false
         }
-
-        keyStore.lockAll()
-        trackedEncryptedURLs.removeAll()
+        activeCryptoOperationCount += 1
+        isPerformingCryptoWork = activeCryptoOperationCount > 0
+        return true
     }
 
-    private func sanitizeAndOptionallyLockIfLeavingEncrypted(targetURL: URL) {
-        guard case .editingEncrypted(let previousURL) = documentState,
-              !isSamePath(previousURL, targetURL) else {
+    private func endCryptoOperation() {
+        activeCryptoOperationCount = max(0, activeCryptoOperationCount - 1)
+        isPerformingCryptoWork = activeCryptoOperationCount > 0
+    }
+
+    private func sanitizeAndOptionallyLockIfLeavingEncrypted(targetURL: URL?) {
+        guard case .editingEncrypted(let previousURL) = documentState else {
+            return
+        }
+        if let targetURL, isSamePath(previousURL, targetURL) {
             return
         }
         onSanitizeEditorAndPreview?()
         if settings.lockOnFileSwitch {
+            lockGeneration &+= 1
             lockKeyAndUntrack(for: previousURL)
         }
     }
