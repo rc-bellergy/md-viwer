@@ -63,5 +63,4 @@ Technical details, security specs, shortcuts, and developer guides live in `docs
 
 - [Keyboard Shortcuts](docs/shortcuts.md) — Complete shortcut list for files, folders, encryption, import/export, and editor formatting
 - [Encryption & Security Specification](docs/security.md) — `.mdenc` (`MDHUBENC` v1) format, zero-plaintext-residue design, auto-lock behavior, and comparison with legacy VS Code `Encryptor`
-- [Security Review](docs/security-review.md) — Broader application security audit notes
-- [Architecture & Developer Guide](docs/architecture.md) — Project layout, architecture overview, build/test commands, and links to all design specs & plans
+- [Architecture & Developer Guide](docs/architecture.md) — Project layout, architecture overview, and build/test commands

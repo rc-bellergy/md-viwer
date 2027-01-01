@@ -57,9 +57,3 @@ Bytes `0..<48` (magic, version, algorithms, flags, iterations, and salt) are bou
 | Tamper / Wrong Password | Silent corruption possible; no error handling | Always fails cleanly via 16-byte GCM tag |
 | Plaintext Residue | Editor buffer replacement; Local History, Undo, Hot Exit remain | Dedicated encrypted file, zeroized keys, cleared Undo/IME/DOM |
 | Legacy Compatibility | — | Intentionally unsupported |
-
----
-
-## Security Review
-
-For the broader application security audit (including preview rendering and archive parsing notes), see [security-review.md](security-review.md).

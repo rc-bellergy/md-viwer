@@ -68,17 +68,3 @@ xcodebuild build \
 
 ditto DerivedData/Build/Products/Release/MDHub.app /Applications/MDHub.app
 ```
-
----
-
-## Related Design & Planning Docs
-
-- **Folder Workspace & Encryption**
-  - Spec: [2027-01-01-folder-workspace-and-encryption-design.md](superpowers/specs/2027-01-01-folder-workspace-and-encryption-design.md)
-  - Plan: [2027-01-01-folder-workspace-and-encryption.md](superpowers/plans/2027-01-01-folder-workspace-and-encryption.md)
-- **Table of Contents Sidebar**
-  - Spec: [2026-12-13-toc-sidebar-design.md](superpowers/specs/2026-12-13-toc-sidebar-design.md)
-  - Plan: [2026-12-13-toc-sidebar.md](superpowers/plans/2026-12-13-toc-sidebar.md)
-- **Core Editor & Preview (One Markdown Clone)**
-  - Spec: [2026-12-06-one-markdown-clone-design.md](superpowers/specs/2026-12-06-one-markdown-clone-design.md)
-  - Plan: [2026-12-06-one-markdown-clone.md](superpowers/plans/2026-12-06-one-markdown-clone.md)
