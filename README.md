@@ -1,87 +1,59 @@
 # MDHub
 
-A native macOS (14.0+) document-based Markdown editor and offline live previewer inspired by **One Markdown**, built with SwiftUI (`DocumentGroup`), AppKit (`NSTextView`), and WebKit (`WKWebView`).
+A fast, native macOS Markdown editor and offline live previewer. Organize your notes in folders, import and export Word/Excel/PDF files, and keep private Markdown notes safe with built-in `.mdenc` encryption.
 
-## Background
-
-**MDHub** was created for day-to-day Markdown writing and reading with a clean, modular Xcode codebase that is easy to customize and extend—without external Swift Package dependencies or network-dependent rendering.
-
-## Features
-
-### Native macOS Document Workflow
-- **SwiftUI `DocumentGroup`** supporting `.md`, `.markdown`, `.mdown`, `.mkd`, and plain-text files with standard macOS autosave, versions, multi-window support, and a `1800 × 1200` default window size.
-- **View Modes (`HSplitView`):** Switch directly between **Split View**, **Editor Only**, and **Preview Only** from the toolbar eye menu while preserving editor undo history, cursor position, and scroll state.
-- **Collapsible Table of Contents Sidebar:** Navigate headings quickly from a toggleable left sidebar (`Ctrl+Cmd+S` or the toolbar sidebar button).
-- **Window Tabbing Preference:** Configure **Respect macOS System Setting**, **Always Prefer Tabs**, or **Always Prefer Windows**.
-- **Document Info & Reload:** Live word, character, line counts, and file path in the Document Info popover, plus **Reload from Disk** (`Cmd+R`).
-
-### High-Performance AppKit Editor (`NSTextView`)
-- **Live Syntax Highlighting:** Styles headings, bold, italic, inline code, fenced code blocks, blockquotes, links, and lists while keeping `document.text` pure UTF-8 Markdown and guarding against IME composition (`hasMarkedText()`).
-- **Non-Destructive Inline Images (`Show Image in Editor`):** Renders local image thumbnails beneath `![alt](path)` lines via `NSLayoutManagerDelegate` without inserting attachment characters into `NSTextStorage`.
-- **Key Bindings (`MWeb` / `Standard macOS`):** Built-in `MWeb`-style shortcuts (`Cmd+B`, `Cmd+I`, `Cmd+K`, `Cmd+Shift+K`, `Cmd+1`–`Cmd+6`, `Cmd+Shift+L`, `Cmd+Shift+O`, `Tab`/`Shift+Tab`) in an easily editable lookup table.
-- **Ergonomics:** Active-line background highlight, ordered-list auto-continuation on `Return`, native Find bar (`Cmd+F`), and configurable per-character undo/redo.
-
-### Offline, Flicker-Free Live Preview (`WKWebView`)
-- **Bundled Offline Assets:** Uses bundled `marked.min.js`, `highlight.min.js`, and `MathJax` v3 (`tex-svg.js`)—no CDN required.
-- **Incremental DOM Updates:** Updates `#content` via `evaluateJavaScript` with debouncing so typing never reloads the page or flickers.
-- **One-Way Scroll Sync:** Scrolling the Editor automatically tracks and scrolls the Preview to the matching source line.
-- **LaTeX & TOC:** Toggleable inline Table of Contents and MathJax rendering with configurable inline/display delimiters (`$...$`, `\(...\)`, `$$...$$`, `\[...\]`) and custom macros (**LaTeX more setting…**).
-- **Themes & Independent Typography / Appearance:** Includes **One Teal**, **GitHub Clean**, and **Dark Slate**, plus custom `.css` themes in `~/Library/Application Support/MDHub/Themes/`. Editor appearance (**Light**, **Dark**, or **Match Preview Theme**) and Editor/Preview/PDF font sizes are configured independently.
-- **Image Context Menu:** Right-click rendered images in the preview to open or copy them.
-
-### Sandbox-Safe Local Images, Import & Export
-- **Authorized Image Folders:** Security-scoped folder bookmarks managed in **Preferences → General** or via the 1-click **Authorize Folder…** banner when local images cannot be read under macOS App Sandbox.
-- **Word (`.docx`) Import:** Parse `.docx` documents natively (headings, style inheritance, inline formatting, links, nested lists, GFM tables, blockquotes, code blocks, footnotes/endnotes, headers/footers, OMML math to LaTeX, and embedded images with `_assets` extraction, Base64, or skip modes) with live preview from the toolbar **Import** menu or **File → Import Word (.docx)…** (`Cmd+Option+I`).
-- **Excel (`.xlsx`) Import:** Parse `.xlsx` workbooks natively and convert sheets into **Point-Form** or **Table** Markdown—inserted into the current document or opened as a new file—from the toolbar **Import** menu or **File → Import Excel (.xlsx)…** (`Cmd+Shift+I`).
-- **Paginated A4 PDF Export:** Exports multi-page vector PDFs via `WKWebView.printOperation(with:)` and `@media print` rules (forcing light background/dark text and avoiding mid-row table splits) from the toolbar or **File → Export as PDF…** (`Cmd+Shift+E`).
-- **Word (`.docx`) Export with Master Template Support:** Generates native OOXML `.docx` files without external dependencies, with optional custom Master `.docx` templates managed in **Preferences**, from the toolbar or **File → Export as Word (.docx)…** (`Cmd+Option+E`).
+![MDHub Folder Workspace with live preview](docs/images/workspace-split-view.png)
 
 ---
 
-## Project Structure
+## Key Features
 
-```text
-MDHub.xcodeproj
-MDHub/
-├── App/          # App entry, ContentView, SidebarTOCView, focused menu commands, window tabbing
-├── Document/     # MarkdownDocument (FileDocument), TOCHeadingExtractor, UTType.markdownText
-├── Editor/       # HighlightingTextView, syntax highlighter, KeyBindingManager, InlineImageController
-├── Preview/      # WKWebView wrapper, PreviewController, JS bridge, LocalImageSchemeHandler (omd-local://)
-├── Import/       # Native .docx & .xlsx parsers, DocxImporter/Sheet/Converter, ExcelImporter/Sheet/Converter
-├── Export/       # Paginated A4 PDFExporter, native OOXML DocxExporter, DocxTemplateInspector, ZipArchive
-├── Settings/     # AppSettings, PreferencesView, LaTeXSettingsSheet, ThemeManager, DocxTemplateManager
-└── Resources/    # Assets.xcassets, preview-shell.html, bundled JS (marked, highlight.js, MathJax), built-in CSS themes
-MDHubTests/
-```
+### Organize Notes in Folders
+- **Folder Workspace (`⌥⌘O`):** Open any notes folder and browse files and subfolders right inside MDHub—just like a lightweight notebook workspace.
+- **`Files` & `Outline` Sidebar (`⌃⌘S`):** Switch between your folder tree and the current note's heading outline.
+- **Built-In File Management:** Right-click in the sidebar to create notes, encrypted notes, or folders, rename items, move items to Trash, or reveal them in Finder. Changes made outside MDHub appear automatically.
+- **Single-File & Multi-Window Support:** Open individual `.md`, `.markdown`, `.mdown`, `.mkd`, or `.txt` files (`⌘O`), or keep multiple windows/tabs open side by side.
+- **Mixed Document Folders:** Click `.docx` or `.xlsx` files in your folder to import them into Markdown, and double-click other file types to open them in their default app.
 
----
+### Keep Private Notes Encrypted (`.mdenc`)
+- **Strong, Authenticated Encryption:** Protect sensitive Markdown and plain-text notes with a password using the dedicated `.mdenc` format. Wrong passwords or tampered files are always rejected instead of producing garbled text.
+- **Zero Plaintext Left Behind:** Creating a new encrypted note (`⌥⌘N`) writes only encrypted data to disk from the start. Converting an existing note verifies the encrypted copy before removing the original.
+- **Instant Lock & Auto-Lock:** Lock the current note anytime with `⌃⌘L`, or let MDHub auto-lock after inactivity (`1 / 5 / 10 / 30` minutes), when switching files, or when your Mac sleeps or locks.
+- **Safe Export Protection:** PDF and Word export are paused while viewing encrypted notes so private text isn't accidentally saved unencrypted elsewhere.
 
-## Build & Test
+![MDHub encrypted note unlock screen](docs/images/encrypted-note-lock.png)
 
-### Run Unit & Integration Tests
-```bash
-xcodebuild test \
-  -project MDHub.xcodeproj \
-  -scheme MDHub \
-  -destination 'platform=macOS' \
-  -derivedDataPath DerivedData
-```
+### Distraction-Free Writing & Offline Preview
+- **Flexible Layouts:** Switch between **Split View**, **Editor Only**, and **Preview Only** from the toolbar while keeping your cursor position, undo history, and scroll position.
+- **Clean, Responsive Editor:** Live Markdown highlighting, optional inline local image previews, ordered-list auto-continuation, Find & Replace (`⌘F`), and optional `MWeb`-style shortcuts.
+- **Offline Live Preview:** Updates smoothly as you type with no internet required—includes syntax-highlighted code blocks, tables, clickable Table of Contents, and LaTeX math support.
+- **Themes & Typography:** Choose from **One Teal**, **GitHub Clean**, **Dark Slate**, or add your own `.css` themes. Customize editor and preview fonts, spacing, and appearance independently.
 
-### Build Release & Install to `/Applications`
-```bash
-xcodebuild build \
-  -project MDHub.xcodeproj \
-  -scheme MDHub \
-  -configuration Release \
-  -destination 'platform=macOS' \
-  -derivedDataPath DerivedData
+### Import & Export
+- **Import Word (`.docx`) & Excel (`.xlsx`):** Convert Word documents and Excel spreadsheets into clean Markdown with a live preview before inserting or opening as a new note.
+- **Export PDF & Word (`.docx`):** Export paginated A4 PDFs (`⇧⌘E`) or native Word documents (`⌥⌘E`) with optional custom Master `.docx` templates.
 
-ditto DerivedData/Build/Products/Release/MDHub.app /Applications/MDHub.app
-```
+### Preferences & Security Controls
+Adjust fonts, editor behavior, themes, export templates, and auto-lock settings in **Settings (`⌘,`)**.
+
+![MDHub Preferences and Security settings](docs/images/preferences-security.png)
 
 ---
 
-## Design & Planning Docs
+## Quick Start
 
-- Design Specification: [docs/superpowers/specs/2026-12-06-one-markdown-clone-design.md](docs/superpowers/specs/2026-12-06-one-markdown-clone-design.md)
-- Implementation Plan: [docs/superpowers/plans/2026-12-06-one-markdown-clone.md](docs/superpowers/plans/2026-12-06-one-markdown-clone.md)
+1. **Open a single note** with **File → Open…** (`⌘O`), or **create a new note** (`⌘N`).
+2. **Open a notes folder** with **File → Open Folder…** (`⌥⌘O`) to browse and edit your whole collection in one window.
+3. **Create a private note** with **File → New Encrypted Note…** (`⌥⌘N`), or encrypt an existing note from **File → Encrypt Note…**.
+4. **Lock immediately** anytime with `⌃⌘L` (your password is never saved, so keep it somewhere safe!).
+
+---
+
+## Documentation Index
+
+Technical details, security specs, shortcuts, and developer guides live in `docs/`:
+
+- [Keyboard Shortcuts](docs/shortcuts.md) — Complete shortcut list for files, folders, encryption, import/export, and editor formatting
+- [Encryption & Security Specification](docs/security.md) — `.mdenc` (`MDHUBENC` v1) format, zero-plaintext-residue design, auto-lock behavior, and comparison with legacy VS Code `Encryptor`
+- [Security Review](docs/security-review.md) — Broader application security audit notes
+- [Architecture & Developer Guide](docs/architecture.md) — Project layout, architecture overview, build/test commands, and links to all design specs & plans
