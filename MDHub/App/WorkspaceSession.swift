@@ -873,14 +873,14 @@ final class WorkspaceSession: ObservableObject {
             return try EncryptedNoteCodec.seal(plaintext: plaintextToSeal, password: newPassword)
         }.value
 
-        guard FileManager.default.fileExists(atPath: normalizedURL.path) else {
+        guard lockGeneration == startLockGeneration,
+              stateRevision == startStateRevision,
+              FileManager.default.fileExists(atPath: normalizedURL.path) else {
             rekeyed.keyBuffer.zeroize()
             throw WorkspaceSessionError.staleCryptoOperation
         }
         if isActiveEditing {
-            guard lockGeneration == startLockGeneration,
-                  stateRevision == startStateRevision,
-                  case .editingEncrypted(let currentURL) = documentState,
+            guard case .editingEncrypted(let currentURL) = documentState,
                   isSamePath(currentURL, normalizedURL) else {
                 rekeyed.keyBuffer.zeroize()
                 throw WorkspaceSessionError.staleCryptoOperation
@@ -950,16 +950,16 @@ final class WorkspaceSession: ObservableObject {
             return unlocked.plaintext
         }.value
 
-        guard FileManager.default.fileExists(atPath: normalizedURL.path) else {
+        guard lockGeneration == startLockGeneration,
+              stateRevision == startStateRevision,
+              FileManager.default.fileExists(atPath: normalizedURL.path) else {
             throw WorkspaceSessionError.staleCryptoOperation
         }
         guard !FileManager.default.fileExists(atPath: targetURL.path) else {
             throw WorkspaceSessionError.targetFileAlreadyExists(targetURL.lastPathComponent)
         }
         if isActive {
-            guard lockGeneration == startLockGeneration,
-                  stateRevision == startStateRevision,
-                  let currentURL = activeFileURL,
+            guard let currentURL = activeFileURL,
                   isSamePath(currentURL, normalizedURL) else {
                 throw WorkspaceSessionError.staleCryptoOperation
             }
