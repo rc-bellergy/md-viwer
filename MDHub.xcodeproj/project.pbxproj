@@ -69,6 +69,8 @@
 		F2000000000000000000001A /* EncryptedNoteCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000001A /* EncryptedNoteCodec.swift */; };
 		F2000000000000000000001B /* EncryptedNoteCodecTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000001B /* EncryptedNoteCodecTests.swift */; };
 		F2000000000000000000001C /* ConfidentialSanitizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000001C /* ConfidentialSanitizationTests.swift */; };
+		F2000000000000000000001D /* FolderTreeController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000001D /* FolderTreeController.swift */; };
+		F2000000000000000000001E /* FolderTreeControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000001E /* FolderTreeControllerTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -146,6 +148,8 @@
 		F1000000000000000000001A /* EncryptedNoteCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncryptedNoteCodec.swift; sourceTree = "<group>"; };
 		F1000000000000000000001B /* EncryptedNoteCodecTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncryptedNoteCodecTests.swift; sourceTree = "<group>"; };
 		F1000000000000000000001C /* ConfidentialSanitizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfidentialSanitizationTests.swift; sourceTree = "<group>"; };
+		F1000000000000000000001D /* FolderTreeController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderTreeController.swift; sourceTree = "<group>"; };
+		F1000000000000000000001E /* FolderTreeControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderTreeControllerTests.swift; sourceTree = "<group>"; };
 		F6E5D4C3B2A10987654321FE /* AppSettingsAndThemeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettingsAndThemeTests.swift; sourceTree = "<group>"; };
 		FF1E9FC25C5BD43DEDAA2D39 /* MDHubApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MDHubApp.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -219,6 +223,14 @@
 			path = Import;
 			sourceTree = "<group>";
 		};
+		F30000000000000000000002 /* Workspace */ = {
+			isa = PBXGroup;
+			children = (
+				F1000000000000000000001D /* FolderTreeController.swift */,
+			);
+			path = Workspace;
+			sourceTree = "<group>";
+		};
 		1FC0C977CA99AA1F7C078095 /* MDHub */ = {
 			isa = PBXGroup;
 			children = (
@@ -230,6 +242,7 @@
 				18B7797BFD120A3549F26546 /* Preview */,
 				1A4A5C9485CAB2653A00634A /* Export */,
 				F30000000000000000000001 /* Import */,
+				F30000000000000000000002 /* Workspace */,
 				94795E039B12AEC6D4EED6C0 /* Settings */,
 				97B07F43794761DE342FB55C /* Resources */,
 			);
@@ -260,6 +273,7 @@
 				F10000000000000000000018 /* DocxImporterTests.swift */,
 				F1000000000000000000001B /* EncryptedNoteCodecTests.swift */,
 				F1000000000000000000001C /* ConfidentialSanitizationTests.swift */,
+				F1000000000000000000001E /* FolderTreeControllerTests.swift */,
 			);
 			path = MDHubTests;
 			sourceTree = "<group>";
@@ -492,6 +506,7 @@
 				F20000000000000000000017 /* DocxImportSheet.swift in Sources */,
 				F20000000000000000000019 /* SecureKeyBuffer.swift in Sources */,
 				F2000000000000000000001A /* EncryptedNoteCodec.swift in Sources */,
+				F2000000000000000000001D /* FolderTreeController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -511,6 +526,7 @@
 				F20000000000000000000018 /* DocxImporterTests.swift in Sources */,
 				F2000000000000000000001B /* EncryptedNoteCodecTests.swift in Sources */,
 				F2000000000000000000001C /* ConfidentialSanitizationTests.swift in Sources */,
+				F2000000000000000000001E /* FolderTreeControllerTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
