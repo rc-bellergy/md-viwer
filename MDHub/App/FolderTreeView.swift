@@ -2,6 +2,30 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+private func canonicalPath(for url: URL) -> String {
+    url.resolvingSymlinksInPath().standardizedFileURL.path
+}
+
+private func canonicalURL(for url: URL) -> URL {
+    URL(fileURLWithPath: canonicalPath(for: url), isDirectory: false)
+}
+
+private func isSameCanonicalPath(_ lhs: URL, _ rhs: URL) -> Bool {
+    canonicalPath(for: lhs) == canonicalPath(for: rhs)
+}
+
+private func relativeCanonicalPathComponents(of target: URL, inside ancestor: URL) -> [String]? {
+    let targetComponents = canonicalURL(for: target).pathComponents
+    let ancestorComponents = canonicalURL(for: ancestor).pathComponents
+    guard targetComponents.count >= ancestorComponents.count else {
+        return nil
+    }
+    guard Array(targetComponents.prefix(ancestorComponents.count)) == ancestorComponents else {
+        return nil
+    }
+    return Array(targetComponents.dropFirst(ancestorComponents.count))
+}
+
 enum FolderTreePromptState: Identifiable {
     case newNote(directoryURL: URL)
     case newFolder(directoryURL: URL)
@@ -10,11 +34,11 @@ enum FolderTreePromptState: Identifiable {
     var id: String {
         switch self {
         case .newNote(let directoryURL):
-            return "newNote:\(directoryURL.standardizedFileURL.path)"
+            return "newNote:\(canonicalPath(for: directoryURL))"
         case .newFolder(let directoryURL):
-            return "newFolder:\(directoryURL.standardizedFileURL.path)"
+            return "newFolder:\(canonicalPath(for: directoryURL))"
         case .rename(let node):
-            return "rename:\(node.url.standardizedFileURL.path)"
+            return "rename:\(canonicalPath(for: node.url))"
         }
     }
 }
@@ -23,6 +47,7 @@ struct FolderTreeView: View {
     @ObservedObject var session: WorkspaceSession
     let onSelectFile: (URL) -> Void
     let onRequestEncryptionSheet: (EncryptionSheetRequest) -> Void
+    var onResolveUnsavedUntitled: (() async -> UnsavedDecision)? = nil
 
     @State private var selectedOtherURL: URL?
     @State private var hoveredURL: URL?
@@ -72,7 +97,7 @@ struct FolderTreeView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onChange(of: session.activeFileURL) { _, newURL in
             guard let newURL else { return }
-            if selectedOtherURL?.standardizedFileURL != newURL.standardizedFileURL {
+            if let selected = selectedOtherURL, !isSameCanonicalPath(selected, newURL) {
                 selectedOtherURL = nil
             }
         }
@@ -84,17 +109,13 @@ struct FolderTreeView: View {
                     selectedOtherURL = nil
                     onSelectFile(url)
                 },
-                onRenamed: { oldURL, newURL in
-                    if let selected = selectedOtherURL {
-                        let oldComponents = oldURL.resolvingSymlinksInPath().standardizedFileURL.pathComponents
-                        let selectedComponents = selected.resolvingSymlinksInPath().standardizedFileURL.pathComponents
-                        if selectedComponents.count >= oldComponents.count,
-                           Array(selectedComponents.prefix(oldComponents.count)) == oldComponents {
-                            let relative = selectedComponents.dropFirst(oldComponents.count)
-                            selectedOtherURL = relative.reduce(newURL.standardizedFileURL) { partial, component in
-                                partial.appendingPathComponent(component)
-                            }.standardizedFileURL
-                        }
+                onRenamed: { oldCanonicalURL, newURL in
+                    if let selected = selectedOtherURL,
+                       let relative = relativeCanonicalPathComponents(of: selected, inside: oldCanonicalURL) {
+                        let newCanonicalBase = canonicalURL(for: newURL)
+                        selectedOtherURL = canonicalURL(for: relative.reduce(newCanonicalBase) { partial, component in
+                            partial.appendingPathComponent(component)
+                        })
                     }
                 },
                 onDismiss: {
@@ -181,13 +202,13 @@ struct FolderTreeView: View {
             selectedOtherURL = nil
             onSelectFile(node.url)
         case .other:
-            selectedOtherURL = node.url.standardizedFileURL
+            selectedOtherURL = canonicalURL(for: node.url)
         }
     }
 
     private func handleDoubleTapOther(_ node: FolderTreeNode) {
         session.userDidInteract()
-        selectedOtherURL = node.url.standardizedFileURL
+        selectedOtherURL = canonicalURL(for: node.url)
         NSWorkspace.shared.open(node.url)
     }
 
@@ -312,7 +333,7 @@ struct FolderTreeView: View {
         session.userDidInteract()
         selectedOtherURL = nil
         if let activeURL = session.activeFileURL,
-           activeURL.standardizedFileURL == node.url.standardizedFileURL,
+           isSameCanonicalPath(activeURL, node.url),
            session.documentState == .editingPlaintext {
             onRequestEncryptionSheet(.encryptCurrentNote)
             return
@@ -320,9 +341,12 @@ struct FolderTreeView: View {
 
         Task { @MainActor in
             do {
-                _ = try await session.selectFileInWorkspace(node.url)
+                _ = try await session.selectFileInWorkspace(
+                    node.url,
+                    resolveUnsavedUntitled: onResolveUnsavedUntitled
+                )
                 if let activeURL = session.activeFileURL,
-                   activeURL.standardizedFileURL == node.url.standardizedFileURL,
+                   isSameCanonicalPath(activeURL, node.url),
                    session.documentState == .editingPlaintext {
                     onRequestEncryptionSheet(.encryptCurrentNote)
                 }
@@ -336,7 +360,6 @@ struct FolderTreeView: View {
         session.userDidInteract()
         do {
             try session.lockNote(at: url)
-            session.objectWillChange.send()
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -344,19 +367,16 @@ struct FolderTreeView: View {
 
     private func performMoveToTrash(_ node: FolderTreeNode) {
         let trashedURL = node.url
+        let trashedCanonical = canonicalURL(for: trashedURL)
         pendingTrashNode = nil
         session.userDidInteract()
 
         do {
             try session.folderTree.moveItemToTrash(at: trashedURL)
             session.handleItemTrashed(at: trashedURL)
-            if let selected = selectedOtherURL {
-                let trashedComponents = trashedURL.resolvingSymlinksInPath().standardizedFileURL.pathComponents
-                let selectedComponents = selected.resolvingSymlinksInPath().standardizedFileURL.pathComponents
-                if selectedComponents.count >= trashedComponents.count,
-                   Array(selectedComponents.prefix(trashedComponents.count)) == trashedComponents {
-                    selectedOtherURL = nil
-                }
+            if let selected = selectedOtherURL,
+               relativeCanonicalPathComponents(of: selected, inside: trashedCanonical) != nil {
+                selectedOtherURL = nil
             }
         } catch {
             errorMessage = error.localizedDescription
@@ -376,11 +396,11 @@ private struct FolderTreeBranchView: View {
     let contextMenuBuilder: (FolderTreeNode) -> AnyView
 
     private var isActive: Bool {
-        session.activeFileURL?.standardizedFileURL == node.url.standardizedFileURL
+        session.activeFileURL.map { isSameCanonicalPath($0, node.url) } ?? false
     }
 
     private var isSelectedOther: Bool {
-        !node.isDirectory && node.fileKind == .other && selectedOtherURL?.standardizedFileURL == node.url.standardizedFileURL
+        !node.isDirectory && node.fileKind == .other && (selectedOtherURL.map { isSameCanonicalPath($0, node.url) } ?? false)
     }
 
     private var isHighlighted: Bool {
@@ -428,14 +448,14 @@ private struct FolderTreeBranchView: View {
 
         if !node.isDirectory && node.fileKind == .other {
             baseRow
+                .onTapGesture {
+                    onTapNode(node)
+                }
                 .simultaneousGesture(
                     TapGesture(count: 2).onEnded {
                         onDoubleTapOther(node)
                     }
                 )
-                .onTapGesture {
-                    onTapNode(node)
-                }
         } else {
             baseRow
                 .onTapGesture {
@@ -693,7 +713,7 @@ struct FolderTreePromptSheet: View {
 
             case .newFolder(let directoryURL):
                 _ = try session.folderTree.createSubfolder(named: inputText, in: directoryURL)
-                if directoryURL.standardizedFileURL != session.rootFolderURL?.standardizedFileURL,
+                if session.rootFolderURL.map({ !isSameCanonicalPath(directoryURL, $0) }) ?? false,
                    !session.folderTree.isExpanded(directoryURL) {
                     session.folderTree.toggleExpansion(for: directoryURL)
                 }
@@ -701,9 +721,10 @@ struct FolderTreePromptSheet: View {
 
             case .rename(let node):
                 let oldURL = node.url
+                let oldCanonicalURL = canonicalURL(for: oldURL)
                 let newURL = try session.folderTree.renameItem(at: oldURL, to: inputText)
                 session.handleItemRenamed(from: oldURL, to: newURL)
-                onRenamed?(oldURL, newURL)
+                onRenamed?(oldCanonicalURL, newURL)
                 onDismiss()
             }
         } catch {

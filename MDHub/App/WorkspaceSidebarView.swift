@@ -9,6 +9,7 @@ struct WorkspaceSidebarView: View {
     let onOpenContainingFolder: () -> Void
     let onSelectFile: (URL) -> Void
     let onRequestEncryptionSheet: (EncryptionSheetRequest) -> Void
+    var onResolveUnsavedUntitled: (() async -> UnsavedDecision)? = nil
 
     @State private var promptState: FolderTreePromptState?
 
@@ -30,7 +31,8 @@ struct WorkspaceSidebarView: View {
                     FolderTreeView(
                         session: session,
                         onSelectFile: onSelectFile,
-                        onRequestEncryptionSheet: onRequestEncryptionSheet
+                        onRequestEncryptionSheet: onRequestEncryptionSheet,
+                        onResolveUnsavedUntitled: onResolveUnsavedUntitled
                     )
                 case .outline:
                     SidebarTOCView(
