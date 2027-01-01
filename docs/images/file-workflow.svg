@@ -1,0 +1,166 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 450" width="1200" height="450" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif">
+  <defs>
+    <filter id="cardShadow" x="-6%" y="-8%" width="112%" height="122%">
+      <feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <filter id="heroShadow" x="-6%" y="-8%" width="112%" height="122%">
+      <feDropShadow dx="0" dy="6" stdDeviation="12" flood-color="#0F766E" flood-opacity="0.12"/>
+    </filter>
+    <linearGradient id="tealGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0D9488"/>
+      <stop offset="100%" stop-color="#0F766E"/>
+    </linearGradient>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFB"/>
+      <stop offset="100%" stop-color="#F1F5F9"/>
+    </linearGradient>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#0F766E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrowSlate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect x="1" y="1" width="1198" height="448" rx="20" fill="url(#bgGrad)" stroke="#CBD5E1" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="600" y="48" text-anchor="middle" font-size="22" font-weight="700" fill="#0F172A" letter-spacing="-0.3">MDHub File Workflow</text>
+  <text x="600" y="72" text-anchor="middle" font-size="13.5" fill="#64748B">Import Office documents into Markdown, protect private notes, and export cleanly</text>
+
+  <!-- Stage pills -->
+  <g font-size="11" font-weight="700" letter-spacing="0.9">
+    <!-- Import pill -->
+    <rect x="108" y="98" width="110" height="24" rx="12" fill="#E2E8F0"/>
+    <text x="163" y="114" text-anchor="middle" fill="#334155">1 · IMPORT</text>
+    <!-- MD pill -->
+    <rect x="515" y="98" width="170" height="24" rx="12" fill="#CCFBF1"/>
+    <text x="600" y="114" text-anchor="middle" fill="#0F766E">2 · EDIT &amp; PROTECT</text>
+    <!-- Export pill -->
+    <rect x="982" y="98" width="110" height="24" rx="12" fill="#E2E8F0"/>
+    <text x="1037" y="114" text-anchor="middle" fill="#334155">3 · EXPORT</text>
+  </g>
+
+  <!-- Subtle column backplates for Import and Export -->
+  <rect x="44" y="136" width="238" height="176" rx="16" fill="#FFFFFF" fill-opacity="0.55" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4 4"/>
+  <rect x="918" y="136" width="238" height="176" rx="16" fill="#FFFFFF" fill-opacity="0.55" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4 4"/>
+
+  <!-- COLUMN 1: IMPORT CARDS -->
+  <!-- .docx import card -->
+  <g filter="url(#cardShadow)">
+    <rect x="62" y="152" width="202" height="66" rx="12" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+  </g>
+  <rect x="78" y="166" width="38" height="38" rx="9" fill="#DBEAFE"/>
+  <path d="M90 176 H100 L105 181 V195 H90 Z" fill="none" stroke="#2563EB" stroke-width="1.8" stroke-linejoin="round"/>
+  <text x="97.5" y="191.5" text-anchor="middle" font-size="9" font-weight="800" fill="#2563EB">W</text>
+  <text x="130" y="182" font-size="16" font-weight="700" fill="#0F172A" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">.docx</text>
+  <text x="130" y="200" font-size="12" fill="#64748B">Word Document</text>
+
+  <!-- .xlsx import card -->
+  <g filter="url(#cardShadow)">
+    <rect x="62" y="232" width="202" height="66" rx="12" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+  </g>
+  <rect x="78" y="246" width="38" height="38" rx="9" fill="#D1FAE5"/>
+  <rect x="88" y="257" width="18" height="16" rx="2" fill="none" stroke="#059669" stroke-width="1.8"/>
+  <line x1="88" y1="262.5" x2="106" y2="262.5" stroke="#059669" stroke-width="1.4"/>
+  <line x1="88" y1="267.8" x2="106" y2="267.8" stroke="#059669" stroke-width="1.4"/>
+  <line x1="96" y1="257" x2="96" y2="273" stroke="#059669" stroke-width="1.4"/>
+  <text x="130" y="262" font-size="16" font-weight="700" fill="#0F172A" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">.xlsx</text>
+  <text x="130" y="280" font-size="12" fill="#64748B">Excel Workbook</text>
+
+  <!-- ARROW: IMPORT -> MD -->
+  <line x1="288" y1="224" x2="394" y2="224" stroke="#0F766E" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrowTeal)"/>
+  <rect x="303" y="196" width="76" height="20" rx="10" fill="#FFFFFF" stroke="#99F6E4" stroke-width="1"/>
+  <text x="341" y="210" text-anchor="middle" font-size="11" font-weight="600" fill="#0F766E">Import</text>
+  <text x="341" y="246" text-anchor="middle" font-size="10.5" fill="#64748B">Table / Notes</text>
+  <text x="341" y="260" text-anchor="middle" font-size="10.5" fill="#64748B">&amp; Images</text>
+
+  <!-- COLUMN 2: MDHUB CORE CARD -->
+  <g filter="url(#heroShadow)">
+    <rect x="408" y="136" width="384" height="176" rx="18" fill="#FFFFFF" stroke="#0D9488" stroke-width="2"/>
+  </g>
+  <!-- Top accent strip -->
+  <path d="M408 154 C408 144 416 136 426 136 H774 C784 136 792 144 792 154 V156 H408 Z" fill="url(#tealGrad)"/>
+
+  <!-- Markdown badge -->
+  <rect x="434" y="175" width="52" height="36" rx="8" fill="#0F766E"/>
+  <text x="460" y="199" text-anchor="middle" font-size="17" font-weight="800" fill="#FFFFFF" letter-spacing="-0.5">M↓</text>
+
+  <text x="502" y="191" font-size="20" font-weight="700" fill="#0F172A">Markdown Notes</text>
+  <text x="502" y="211" font-size="12.5" fill="#64748B">Plain text, offline live preview &amp; folder workspace</text>
+
+  <!-- Supported extension chips -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="600">
+    <rect x="434" y="232" width="46" height="26" rx="7" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
+    <text x="457" y="249" text-anchor="middle" fill="#0F766E">.md</text>
+
+    <rect x="488" y="232" width="84" height="26" rx="7" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
+    <text x="530" y="249" text-anchor="middle" fill="#0F766E">.markdown</text>
+
+    <rect x="580" y="232" width="66" height="26" rx="7" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
+    <text x="613" y="249" text-anchor="middle" fill="#0F766E">.mdown</text>
+
+    <rect x="654" y="232" width="52" height="26" rx="7" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
+    <text x="680" y="249" text-anchor="middle" fill="#0F766E">.mkd</text>
+
+    <rect x="714" y="232" width="52" height="26" rx="7" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
+    <text x="740" y="249" text-anchor="middle" fill="#0F766E">.txt</text>
+  </g>
+
+  <!-- Feature line inside core card -->
+  <text x="600" y="288" text-anchor="middle" font-size="11.5" fill="#64748B">Outline  ·  Highlight  ·  LaTeX Math  ·  Inline Images  ·  Code</text>
+
+  <!-- BI-DIRECTIONAL ENCRYPTION LINK -->
+  <line x1="600" y1="316" x2="600" y2="352" stroke="#475569" stroke-width="1.8" marker-start="url(#arrowSlate)" marker-end="url(#arrowSlate)"/>
+  <rect x="614" y="324" width="114" height="20" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="671" y="338" text-anchor="middle" font-size="10.5" font-weight="600" fill="#475569">Encrypt / Decrypt</text>
+
+  <!-- ENCRYPTED NOTE CARD (.mdenc) -->
+  <g filter="url(#cardShadow)">
+    <rect x="444" y="356" width="312" height="62" rx="14" fill="#0F172A"/>
+  </g>
+  <!-- Lock shield icon -->
+  <rect x="462" y="370" width="34" height="34" rx="9" fill="#1E293B"/>
+  <path d="M479 377 L487 380.2 V386 C487 390.6 483.6 394.3 479 396 C474.4 394.3 471 390.6 471 386 V380.2 Z" fill="none" stroke="#38BDF8" stroke-width="1.7" stroke-linejoin="round"/>
+  <rect x="476.3" y="385" width="5.4" height="4.8" rx="1" fill="#38BDF8"/>
+  <path d="M477.3 385 V383.6 A1.7 1.7 0 0 1 480.7 383.6 V385" fill="none" stroke="#38BDF8" stroke-width="1.3"/>
+
+  <text x="508" y="384" font-size="15.5" font-weight="700" fill="#F8FAFC" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">.mdenc</text>
+  <text x="580" y="384" font-size="12.5" font-weight="600" fill="#CBD5E1">Encrypted Note</text>
+  <text x="508" y="403" font-size="11" fill="#94A3B8">AES-256-GCM · Export paused for security</text>
+
+  <!-- ARROW: MD -> EXPORT -->
+  <line x1="804" y1="224" x2="910" y2="224" stroke="#0F766E" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrowTeal)"/>
+  <rect x="819" y="196" width="76" height="20" rx="10" fill="#FFFFFF" stroke="#99F6E4" stroke-width="1"/>
+  <text x="857" y="210" text-anchor="middle" font-size="11" font-weight="600" fill="#0F766E">Export</text>
+  <text x="857" y="246" text-anchor="middle" font-size="10.5" fill="#64748B">Styled Layout</text>
+  <text x="857" y="260" text-anchor="middle" font-size="10.5" fill="#64748B">&amp; Templates</text>
+
+  <!-- COLUMN 3: EXPORT CARDS -->
+  <!-- .pdf export card -->
+  <g filter="url(#cardShadow)">
+    <rect x="936" y="152" width="202" height="66" rx="12" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+  </g>
+  <rect x="952" y="166" width="38" height="38" rx="9" fill="#FEE2E2"/>
+  <path d="M962 176 H975 L980 181 V195 H962 Z" fill="none" stroke="#DC2626" stroke-width="1.8" stroke-linejoin="round"/>
+  <text x="971" y="191.2" text-anchor="middle" font-size="6.2" font-weight="800" fill="#DC2626" letter-spacing="0.2">PDF</text>
+  <text x="1004" y="182" font-size="16" font-weight="700" fill="#0F172A" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">.pdf</text>
+  <text x="1004" y="200" font-size="12" fill="#64748B">Paginated A4 PDF</text>
+
+  <!-- .docx export card -->
+  <g filter="url(#cardShadow)">
+    <rect x="936" y="232" width="202" height="66" rx="12" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+  </g>
+  <rect x="952" y="246" width="38" height="38" rx="9" fill="#DBEAFE"/>
+  <path d="M964 256 H974 L979 261 V275 H964 Z" fill="none" stroke="#2563EB" stroke-width="1.8" stroke-linejoin="round"/>
+  <text x="971.5" y="271.5" text-anchor="middle" font-size="9" font-weight="800" fill="#2563EB">W</text>
+  <text x="1004" y="262" font-size="16" font-weight="700" fill="#0F172A" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">.docx</text>
+  <text x="1004" y="280" font-size="12" fill="#64748B">Word Document</text>
+
+  <!-- Subtle note about other folder files -->
+  <text x="163" y="342" text-anchor="middle" font-size="11" fill="#64748B">Direct open via Finder /</text>
+  <text x="163" y="357" text-anchor="middle" font-size="11" fill="#64748B">double-click for other files</text>
+  <text x="1037" y="342" text-anchor="middle" font-size="11" fill="#64748B">Plain notes only</text>
+  <text x="1037" y="357" text-anchor="middle" font-size="11" fill="#64748B">(blocked while encrypted)</text>
+</svg>

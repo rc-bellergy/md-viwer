@@ -6,6 +6,14 @@ A fast, native macOS Markdown editor and offline live previewer. Organize your n
 
 ---
 
+## How Files Flow
+
+Import Office files into Markdown, keep sensitive notes encrypted inside MDHub, and export plain notes to PDF or Word.
+
+![MDHub file workflow: docx and xlsx import to Markdown notes, optional mdenc encryption, and export to pdf and docx](docs/images/file-workflow.png)
+
+---
+
 ## Key Features
 
 ### Organize Notes in Folders
