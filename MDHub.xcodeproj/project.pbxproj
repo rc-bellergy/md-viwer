@@ -78,6 +78,8 @@
 		F20000000000000000000023 /* FolderTreeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000023 /* FolderTreeView.swift */; };
 		F20000000000000000000024 /* WorkspaceSidebarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000024 /* WorkspaceSidebarView.swift */; };
 		F20000000000000000000025 /* EncryptedNoteSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000025 /* EncryptedNoteSheets.swift */; };
+		F20000000000000000000026 /* WorkspaceWindowManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000026 /* WorkspaceWindowManager.swift */; };
+		F20000000000000000000027 /* WorkspaceWindowManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000027 /* WorkspaceWindowManagerTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -164,6 +166,8 @@
 		F10000000000000000000023 /* FolderTreeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderTreeView.swift; sourceTree = "<group>"; };
 		F10000000000000000000024 /* WorkspaceSidebarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceSidebarView.swift; sourceTree = "<group>"; };
 		F10000000000000000000025 /* EncryptedNoteSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncryptedNoteSheets.swift; sourceTree = "<group>"; };
+		F10000000000000000000026 /* WorkspaceWindowManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceWindowManager.swift; sourceTree = "<group>"; };
+		F10000000000000000000027 /* WorkspaceWindowManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceWindowManagerTests.swift; sourceTree = "<group>"; };
 		F6E5D4C3B2A10987654321FE /* AppSettingsAndThemeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettingsAndThemeTests.swift; sourceTree = "<group>"; };
 		FF1E9FC25C5BD43DEDAA2D39 /* MDHubApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MDHubApp.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -209,6 +213,7 @@
 				F10000000000000000000023 /* FolderTreeView.swift */,
 				F10000000000000000000024 /* WorkspaceSidebarView.swift */,
 				F10000000000000000000025 /* EncryptedNoteSheets.swift */,
+				F10000000000000000000026 /* WorkspaceWindowManager.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -295,6 +300,7 @@
 				F1000000000000000000001E /* FolderTreeControllerTests.swift */,
 				F10000000000000000000020 /* WorkspaceSessionTests.swift */,
 				F10000000000000000000022 /* WorkspaceImportIntegrationTests.swift */,
+				F10000000000000000000027 /* WorkspaceWindowManagerTests.swift */,
 			);
 			path = MDHubTests;
 			sourceTree = "<group>";
@@ -533,6 +539,7 @@
 				F20000000000000000000023 /* FolderTreeView.swift in Sources */,
 				F20000000000000000000024 /* WorkspaceSidebarView.swift in Sources */,
 				F20000000000000000000025 /* EncryptedNoteSheets.swift in Sources */,
+				F20000000000000000000026 /* WorkspaceWindowManager.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -555,6 +562,7 @@
 				F2000000000000000000001E /* FolderTreeControllerTests.swift in Sources */,
 				F20000000000000000000020 /* WorkspaceSessionTests.swift in Sources */,
 				F20000000000000000000022 /* WorkspaceImportIntegrationTests.swift in Sources */,
+				F20000000000000000000027 /* WorkspaceWindowManagerTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -1,0 +1,212 @@
+import AppKit
+import XCTest
+@testable import MDHub
+
+@MainActor
+final class WorkspaceWindowManagerTests: XCTestCase {
+    private var tempDir: URL!
+    private var suiteName: String!
+    private var defaults: UserDefaults!
+    private var settings: AppSettings!
+    private var manager: WorkspaceWindowManager!
+
+    override func setUp() {
+        super.setUp()
+        tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("MDHubWindowManagerTests-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+
+        suiteName = "WorkspaceWindowManagerTests-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)!
+        settings = AppSettings(userDefaults: defaults)
+        manager = WorkspaceWindowManager(settings: settings, registersSystemObservers: false, idleTimerScheduler: false)
+    }
+
+    override func tearDown() {
+        manager?.closeAllWindowsWithoutPrompt()
+        manager = nil
+        settings = nil
+        if let suiteName {
+            defaults?.removePersistentDomain(forName: suiteName)
+        }
+        defaults = nil
+        suiteName = nil
+        if let tempDir {
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+        tempDir = nil
+        super.tearDown()
+    }
+
+    func testOpenFolderAndOpenFileReusesCleanInitialWindowAndDeduplicatesExistingWindows() throws {
+        let workspaceDir = tempDir.appendingPathComponent("NotesWorkspace", isDirectory: true)
+        let outsideDir = tempDir.appendingPathComponent("Outside", isDirectory: true)
+        try FileManager.default.createDirectory(at: workspaceDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: outsideDir, withIntermediateDirectories: true)
+
+        let insideNote = workspaceDir.appendingPathComponent("guide.md")
+        try MarkdownDocument.saveText("# Guide\n\nInside note body", to: insideNote)
+
+        let outsideEncrypted = outsideDir.appendingPathComponent("secret.mdenc")
+        let sealed = try EncryptedNoteCodec.seal(plaintext: "Top secret", password: "test-password-1")
+        sealed.keyBuffer.zeroize()
+        try MarkdownDocument.saveData(sealed.armoredData, to: outsideEncrypted)
+
+        let initialController = manager.ensureInitialWindowIfNeeded()
+        XCTAssertEqual(manager.windowControllers.count, 1)
+        XCTAssertTrue(initialController.session.isCleanInitialUntitledSession)
+
+        // Opening a folder reuses the untouched initial window instead of leaving two windows.
+        let folderController = manager.openFolder(workspaceDir)
+        XCTAssertTrue(folderController === initialController)
+        XCTAssertEqual(manager.windowControllers.count, 1)
+        XCTAssertEqual(canonicalPath(folderController.session.rootFolderURL), canonicalPath(workspaceDir))
+        XCTAssertEqual(folderController.session.documentState, .emptyWorkspace)
+        XCTAssertTrue(folderController.session.isSidebarVisible)
+        XCTAssertEqual(folderController.session.sidebarTab, .files)
+
+        // Reopening the same folder activates the existing controller.
+        let reopenedFolder = manager.openFolder(workspaceDir)
+        XCTAssertTrue(reopenedFolder === folderController)
+        XCTAssertEqual(manager.windowControllers.count, 1)
+        XCTAssertTrue(manager.activeController === folderController)
+
+        // Opening a .md inside the open workspace folder selects it in that existing window.
+        let insideController = manager.openFile(insideNote)
+        XCTAssertTrue(insideController === folderController)
+        XCTAssertEqual(manager.windowControllers.count, 1)
+        XCTAssertEqual(canonicalPath(folderController.session.activeFileURL), canonicalPath(insideNote))
+        XCTAssertEqual(folderController.session.documentState, .editingPlaintext)
+        XCTAssertEqual(folderController.session.text, "# Guide\n\nInside note body")
+
+        // Opening an .mdenc outside the workspace opens a new window in .lockedEncrypted state.
+        let outsideController = try XCTUnwrap(manager.openFile(outsideEncrypted))
+        XCTAssertFalse(outsideController === folderController)
+        XCTAssertEqual(manager.windowControllers.count, 2)
+        guard case .lockedEncrypted(let lockedURL) = outsideController.session.documentState else {
+            return XCTFail("Expected .lockedEncrypted state, got \(outsideController.session.documentState)")
+        }
+        XCTAssertEqual(canonicalPath(lockedURL), canonicalPath(outsideEncrypted))
+        XCTAssertEqual(outsideController.session.text, "")
+        XCTAssertFalse(outsideController.session.isDirty)
+    }
+
+    func testManagedWindowsDisableStateRestorationAndSyncRepresentedURLAndEditedFlag() async throws {
+        settings.windowTabbingPreference = .alwaysTabs
+
+        let noteURL = tempDir.appendingPathComponent("tracked.md")
+        try MarkdownDocument.saveText("Initial body", to: noteURL)
+
+        let controller = manager.createNewPlainNoteWindow()
+        let window = try XCTUnwrap(controller.window)
+
+        XCTAssertFalse(window.isRestorable)
+        XCTAssertEqual(window.tabbingMode, .preferred)
+        XCTAssertNil(window.representedURL)
+        XCTAssertFalse(window.isDocumentEdited)
+
+        settings.windowTabbingPreference = .alwaysWindows
+        await waitForMainRunLoop()
+        XCTAssertEqual(window.tabbingMode, .disallowed)
+
+        let openedController = try XCTUnwrap(manager.openFile(noteURL))
+        XCTAssertTrue(openedController === controller)
+        await waitForMainRunLoop()
+        XCTAssertEqual(canonicalPath(window.representedURL), canonicalPath(noteURL))
+        XCTAssertFalse(window.isDocumentEdited)
+
+        controller.session.updateEditorText("Modified body")
+        await waitForMainRunLoop()
+        XCTAssertTrue(controller.session.isDirty)
+        XCTAssertTrue(window.isDocumentEdited)
+
+        XCTAssertTrue(controller.performSave())
+        await waitForMainRunLoop()
+        XCTAssertFalse(controller.session.isDirty)
+        XCTAssertFalse(window.isDocumentEdited)
+        XCTAssertEqual(try MarkdownDocument.loadText(from: noteURL), "Modified body")
+
+        controller.session.startNewUntitledPlainNote()
+        await waitForMainRunLoop()
+        XCTAssertNil(window.representedURL)
+        XCTAssertFalse(window.isDocumentEdited)
+    }
+
+    func testLockAllWindowsImmediatelySavesDirtyCiphertextAndLocksAcrossMultipleWindows() async throws {
+        let secretURL1 = tempDir.appendingPathComponent("secret-1.mdenc")
+        let secretURL2 = tempDir.appendingPathComponent("secret-2.mdenc")
+
+        let sealed1 = try EncryptedNoteCodec.seal(plaintext: "Original 1", password: "password-one")
+        sealed1.keyBuffer.zeroize()
+        try MarkdownDocument.saveData(sealed1.armoredData, to: secretURL1)
+
+        let sealed2 = try EncryptedNoteCodec.seal(plaintext: "Original 2", password: "password-two")
+        sealed2.keyBuffer.zeroize()
+        try MarkdownDocument.saveData(sealed2.armoredData, to: secretURL2)
+
+        let controller1 = try XCTUnwrap(manager.openFile(secretURL1))
+        let controller2 = try XCTUnwrap(manager.openFile(secretURL2))
+        XCTAssertFalse(controller1 === controller2)
+        XCTAssertEqual(manager.windowControllers.count, 2)
+
+        var sanitizeCount1 = 0
+        var sanitizeCount2 = 0
+        controller1.session.onSanitizeEditorAndPreview = { sanitizeCount1 += 1 }
+        controller2.session.onSanitizeEditorAndPreview = { sanitizeCount2 += 1 }
+
+        let unlocked1 = await controller1.session.unlockActiveNote(password: "password-one")
+        let unlocked2 = await controller2.session.unlockActiveNote(password: "password-two")
+        XCTAssertTrue(unlocked1)
+        XCTAssertTrue(unlocked2)
+
+        controller1.session.updateEditorText("Updated Secret 1")
+        controller2.session.updateEditorText("Updated Secret 2")
+        XCTAssertTrue(controller1.session.isDirty)
+        XCTAssertTrue(controller2.session.isDirty)
+
+        manager.lockAllWindowsImmediately()
+        await waitForMainRunLoop()
+
+        XCTAssertGreaterThanOrEqual(sanitizeCount1, 1)
+        XCTAssertGreaterThanOrEqual(sanitizeCount2, 1)
+
+        guard case .lockedEncrypted(let locked1) = controller1.session.documentState,
+              case .lockedEncrypted(let locked2) = controller2.session.documentState else {
+            return XCTFail("Expected both windows to transition to .lockedEncrypted")
+        }
+        XCTAssertEqual(canonicalPath(locked1), canonicalPath(secretURL1))
+        XCTAssertEqual(canonicalPath(locked2), canonicalPath(secretURL2))
+        XCTAssertEqual(controller1.session.text, "")
+        XCTAssertEqual(controller2.session.text, "")
+        XCTAssertFalse(controller1.session.isDirty)
+        XCTAssertFalse(controller2.session.isDirty)
+        XCTAssertFalse(controller1.session.keyStore.isUnlocked(secretURL1))
+        XCTAssertFalse(controller2.session.keyStore.isUnlocked(secretURL2))
+        XCTAssertEqual(controller1.window?.isDocumentEdited, false)
+        XCTAssertEqual(controller2.window?.isDocumentEdited, false)
+
+        let reopened1 = try EncryptedNoteCodec.open(
+            armoredData: try MarkdownDocument.loadData(from: secretURL1),
+            password: "password-one"
+        )
+        defer { reopened1.keyBuffer.zeroize() }
+        XCTAssertEqual(reopened1.plaintext, "Updated Secret 1")
+
+        let reopened2 = try EncryptedNoteCodec.open(
+            armoredData: try MarkdownDocument.loadData(from: secretURL2),
+            password: "password-two"
+        )
+        defer { reopened2.keyBuffer.zeroize() }
+        XCTAssertEqual(reopened2.plaintext, "Updated Secret 2")
+    }
+
+    private func canonicalPath(_ url: URL?) -> String? {
+        url?.resolvingSymlinksInPath().standardizedFileURL.path
+    }
+
+    private func waitForMainRunLoop() async {
+        await Task.yield()
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        await Task.yield()
+    }
+}

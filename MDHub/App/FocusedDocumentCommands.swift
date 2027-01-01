@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct ExportPDFActionKey: FocusedValueKey {
@@ -66,90 +67,228 @@ extension FocusedValues {
 }
 
 struct FocusedDocumentCommands: Commands {
-    @FocusedValue(\.exportPDFAction) private var exportAction
-    @FocusedValue(\.exportDocxAction) private var exportDocxAction
-    @FocusedValue(\.importExcelAction) private var importExcelAction
-    @FocusedValue(\.importDocxAction) private var importDocxAction
-    @FocusedValue(\.findAction) private var findAction
-    @FocusedValue(\.reloadDocumentAction) private var reloadDocumentAction
-    @FocusedValue(\.toggleSidebarAction) private var toggleSidebarAction
+    @ObservedObject private var windowManager = WorkspaceWindowManager.shared
+    @ObservedObject private var settings = AppSettings.shared
+
+    private var activeController: WorkspaceWindowController? {
+        windowManager.activeController
+    }
+
+    private var activeSession: WorkspaceSession? {
+        activeController?.session
+    }
+
+    private var isEditingEncrypted: Bool {
+        if case .editingEncrypted = activeSession?.documentState {
+            return true
+        }
+        return false
+    }
+
+    private var isEditingActiveDocument: Bool {
+        activeSession?.documentState == .editingPlaintext || isEditingEncrypted
+    }
+
+    private var encryptedNoteURL: URL? {
+        switch activeSession?.documentState {
+        case .editingEncrypted(let url), .lockedEncrypted(let url):
+            return url
+        case .emptyWorkspace, .editingPlaintext, .none:
+            return nil
+        }
+    }
+
+    private var canSave: Bool {
+        isEditingActiveDocument
+    }
+
+    private var canReload: Bool {
+        activeSession?.activeFileURL != nil && isEditingActiveDocument
+    }
+
+    private var canExport: Bool {
+        activeSession.map { EncryptedExportGuard.canExport(state: $0.documentState) } ?? false
+    }
+
+    private var canEncryptNote: Bool {
+        guard let session = activeSession else { return false }
+        return session.documentState == .editingPlaintext
+            && session.activeFileURL != nil
+            && !session.isPerformingCryptoWork
+    }
+
+    private var canLockNote: Bool {
+        isEditingEncrypted && activeSession?.isPerformingCryptoWork == false
+    }
+
+    private var canManageEncryptedNote: Bool {
+        encryptedNoteURL != nil && activeSession?.isPerformingCryptoWork == false
+    }
 
     var body: some Commands {
-        CommandGroup(after: .saveItem) {
+        CommandGroup(replacing: .newItem) {
+            Button("New Note") {
+                _ = windowManager.createNewPlainNoteWindow()
+            }
+            .keyboardShortcut("n", modifiers: [.command])
+
+            Button("New Encrypted Note…") {
+                windowManager.ensureInitialWindowIfNeeded().requestNewEncryptedNote()
+            }
+            .keyboardShortcut("n", modifiers: [.command, .option])
+
+            Divider()
+
+            Button("Open…") {
+                windowManager.ensureInitialWindowIfNeeded().presentOpenFilePanel()
+            }
+            .keyboardShortcut("o", modifiers: [.command])
+
+            Button("Open Folder…") {
+                windowManager.ensureInitialWindowIfNeeded().presentOpenFolderPanel()
+            }
+            .keyboardShortcut("o", modifiers: [.command, .option])
+
+            Menu("Open Recent Folder") {
+                if settings.recentWorkspaceFolders.isEmpty {
+                    Button("No Recent Folders") {}
+                        .disabled(true)
+                } else {
+                    ForEach(settings.recentWorkspaceFolders, id: \.path) { folderURL in
+                        Button(folderURL.lastPathComponent) {
+                            _ = windowManager.openFolder(folderURL)
+                        }
+                    }
+                    Divider()
+                    Button("Clear Menu") {
+                        settings.clearRecentWorkspaceFolders()
+                    }
+                }
+            }
+        }
+
+        CommandGroup(replacing: .saveItem) {
+            Button("Close") {
+                NSApp.keyWindow?.performClose(nil)
+            }
+            .keyboardShortcut("w", modifiers: [.command])
+            .disabled(activeController == nil && NSApp.keyWindow == nil)
+
+            Divider()
+
+            Button("Save") {
+                _ = activeController?.performSave()
+            }
+            .keyboardShortcut("s", modifiers: [.command])
+            .disabled(!canSave)
+
+            Button("Save As…") {
+                _ = activeController?.performSaveAs()
+            }
+            .keyboardShortcut("s", modifiers: [.command, .shift])
+            .disabled(!canSave)
+
             Button("Reload from Disk") {
-                reloadDocumentAction?()
+                activeController?.requestReload()
             }
             .keyboardShortcut("r", modifiers: [.command])
-            .disabled(reloadDocumentAction == nil)
+            .disabled(!canReload)
+
+            Divider()
+
+            Button("Encrypt Note…") {
+                activeController?.requestEncryptCurrentNote()
+            }
+            .disabled(!canEncryptNote)
+
+            Button("Lock Note") {
+                activeController?.requestLockActiveNote()
+            }
+            .keyboardShortcut("l", modifiers: [.control, .command])
+            .disabled(!canLockNote)
+
+            Button("Change Password…") {
+                if let url = encryptedNoteURL {
+                    activeController?.requestChangePassword(for: url)
+                }
+            }
+            .disabled(!canManageEncryptedNote)
+
+            Button("Remove Encryption…") {
+                if let url = encryptedNoteURL {
+                    activeController?.requestRemoveEncryption(for: url)
+                }
+            }
+            .disabled(!canManageEncryptedNote)
         }
 
         CommandGroup(after: .importExport) {
             Button("Import Word (.docx)…") {
-                importDocxAction?()
+                activeController?.requestImportDocx()
             }
             .keyboardShortcut("i", modifiers: [.command, .option])
-            .disabled(importDocxAction == nil)
+            .disabled(!isEditingActiveDocument)
 
             Button("Import Excel (.xlsx)…") {
-                importExcelAction?()
+                activeController?.requestImportExcel()
             }
             .keyboardShortcut("i", modifiers: [.command, .shift])
-            .disabled(importExcelAction == nil)
+            .disabled(!isEditingActiveDocument)
 
             Divider()
 
             Button("Export as PDF…") {
-                exportAction?()
+                activeController?.requestExportPDF()
             }
             .keyboardShortcut("e", modifiers: [.command, .shift])
-            .disabled(exportAction == nil)
+            .disabled(!canExport)
 
             Button("Export as Word (.docx)…") {
-                exportDocxAction?()
+                activeController?.requestExportDocx()
             }
             .keyboardShortcut("e", modifiers: [.command, .option])
-            .disabled(exportDocxAction == nil)
+            .disabled(!canExport)
         }
 
         CommandGroup(after: .textEditing) {
             Divider()
             Button("Find…") {
-                findAction?(.showFindInterface)
+                activeController?.requestFind(.showFindInterface)
             }
             .keyboardShortcut("f", modifiers: [.command])
-            .disabled(findAction == nil)
+            .disabled(!isEditingActiveDocument)
 
             Button("Find and Replace…") {
-                findAction?(.showReplaceInterface)
+                activeController?.requestFind(.showReplaceInterface)
             }
             .keyboardShortcut("f", modifiers: [.command, .option])
-            .disabled(findAction == nil)
+            .disabled(!isEditingActiveDocument)
 
             Button("Find Next") {
-                findAction?(.nextMatch)
+                activeController?.requestFind(.nextMatch)
             }
             .keyboardShortcut("g", modifiers: [.command])
-            .disabled(findAction == nil)
+            .disabled(!isEditingActiveDocument)
 
             Button("Find Previous") {
-                findAction?(.previousMatch)
+                activeController?.requestFind(.previousMatch)
             }
             .keyboardShortcut("g", modifiers: [.command, .shift])
-            .disabled(findAction == nil)
+            .disabled(!isEditingActiveDocument)
 
             Button("Use Selection for Find") {
-                findAction?(.setSearchString)
+                activeController?.requestFind(.setSearchString)
             }
             .keyboardShortcut("e", modifiers: [.command])
-            .disabled(findAction == nil)
+            .disabled(!isEditingActiveDocument)
         }
 
         CommandGroup(after: .toolbar) {
             Button("Toggle Sidebar") {
-                toggleSidebarAction?()
+                activeController?.requestToggleSidebar()
             }
             .keyboardShortcut("s", modifiers: [.control, .command])
-            .disabled(toggleSidebarAction == nil)
+            .disabled(activeController == nil)
         }
     }
 }
