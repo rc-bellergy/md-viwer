@@ -160,6 +160,13 @@ final class FolderTreeControllerTests: XCTestCase {
             XCTAssertEqual(error as? FolderTreeError, .itemAlreadyExists("meeting.md"))
         }
 
+        // Case-only rename on case-insensitive APFS updates both disk name and tree node.
+        let caseRenamedNoteURL = try controller.renameItem(at: noteURL, to: "Meeting.md")
+        XCTAssertEqual(caseRenamedNoteURL.lastPathComponent, "Meeting.md")
+        XCTAssertTrue(controller.rootNodes.contains { $0.name == "Meeting.md" })
+        let diskNames = try FileManager.default.contentsOfDirectory(atPath: tempRoot.path)
+        XCTAssertTrue(diskNames.contains("Meeting.md"))
+
         // Renaming an expanded folder moves it on disk and migrates expandedDirectories.
         let renamedProjectsURL = try controller.renameItem(at: projectsURL, to: "archive")
         XCTAssertEqual(renamedProjectsURL.lastPathComponent, "archive")
@@ -170,10 +177,54 @@ final class FolderTreeControllerTests: XCTestCase {
         XCTAssertTrue(controller.isExpanded(renamedProjectsURL))
         XCTAssertTrue(controller.isExpanded(renamedProjectsURL.appendingPathComponent("nested")))
 
+        // Case-only rename of an expanded folder migrates expandedDirectories cleanly.
+        let caseRenamedFolderURL = try controller.renameItem(at: renamedProjectsURL, to: "Archive")
+        XCTAssertEqual(caseRenamedFolderURL.lastPathComponent, "Archive")
+        XCTAssertFalse(controller.isExpanded(renamedProjectsURL))
+        XCTAssertTrue(controller.isExpanded(caseRenamedFolderURL))
+        XCTAssertTrue(controller.isExpanded(caseRenamedFolderURL.appendingPathComponent("nested")))
+        let rootEntryNamesAfterFolderRename = try FileManager.default.contentsOfDirectory(atPath: tempRoot.path)
+        XCTAssertTrue(rootEntryNamesAfterFolderRename.contains("Archive"))
+
         // Trashing removes item from directory and tree.
-        try controller.moveItemToTrash(at: noteURL)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: noteURL.path))
-        XCTAssertFalse(controller.rootNodes.contains { $0.name == "meeting.md" })
+        try controller.moveItemToTrash(at: caseRenamedNoteURL)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: caseRenamedNoteURL.path))
+        XCTAssertFalse(controller.rootNodes.contains { $0.name == "Meeting.md" })
+    }
+
+    func testCanonicalAndNonCanonicalPathsShareConsistentState() throws {
+        let fm = FileManager.default
+        let realRoot = tempRoot.appendingPathComponent("real-workspace", isDirectory: true)
+        let aliasRoot = tempRoot.appendingPathComponent("alias-workspace", isDirectory: true)
+        let nestedDir = realRoot.appendingPathComponent("docs", isDirectory: true)
+        let deepFile = nestedDir.appendingPathComponent("guide.md")
+        try fm.createDirectory(at: nestedDir, withIntermediateDirectories: true)
+        try Data("# Guide".utf8).write(to: deepFile)
+        try fm.createSymbolicLink(at: aliasRoot, withDestinationURL: realRoot)
+
+        let controller = FolderTreeController()
+        controller.setRootFolder(aliasRoot)
+
+        let canonicalDocs = realRoot.resolvingSymlinksInPath().appendingPathComponent("docs")
+        let aliasDocs = aliasRoot.appendingPathComponent("docs")
+        XCTAssertNotEqual(canonicalDocs.path, aliasDocs.path)
+
+        controller.toggleExpansion(for: canonicalDocs)
+        XCTAssertTrue(controller.isExpanded(aliasDocs))
+        XCTAssertTrue(controller.isExpanded(canonicalDocs))
+        let docsNode = try XCTUnwrap(controller.rootNodes.first { $0.name == "docs" })
+        XCTAssertTrue(docsNode.isExpanded)
+        XCTAssertEqual(docsNode.children?.map(\.name), ["guide.md"])
+
+        let renamedDocs = try controller.renameItem(at: canonicalDocs, to: "guides")
+        XCTAssertEqual(renamedDocs.path, aliasRoot.appendingPathComponent("guides").standardizedFileURL.path)
+        XCTAssertFalse(controller.isExpanded(aliasDocs))
+        XCTAssertTrue(controller.isExpanded(renamedDocs))
+        XCTAssertTrue(controller.isExpanded(realRoot.resolvingSymlinksInPath().appendingPathComponent("guides")))
+
+        let canonicalGuide = realRoot.resolvingSymlinksInPath().appendingPathComponent("guides/guide.md")
+        try controller.moveItemToTrash(at: canonicalGuide)
+        XCTAssertFalse(fm.fileExists(atPath: canonicalGuide.path))
     }
 
     func testLiveFileSystemWatcherRefreshesOnExternalWriteAndDelete() throws {
@@ -218,5 +269,42 @@ final class FolderTreeControllerTests: XCTestCase {
         try FileManager.default.removeItem(at: externalFile)
         wait(for: [deletedExpectation], timeout: 2.0)
         XCTAssertTrue(controller.isExpanded(notesDir))
+    }
+
+    func testLiveFileSystemWatcherReopensAfterDirectoryReplacement() throws {
+        let fm = FileManager.default
+        let workspaceRoot = tempRoot.appendingPathComponent("replaceable-root", isDirectory: true)
+        let movedAsideRoot = tempRoot.appendingPathComponent("moved-aside-root", isDirectory: true)
+        try fm.createDirectory(at: workspaceRoot, withIntermediateDirectories: true)
+
+        let controller = FolderTreeController()
+        controller.setRootFolder(workspaceRoot)
+
+        var cancellables = Set<AnyCancellable>()
+        let replacedExpectation = expectation(description: "Watcher reopens after root directory replacement")
+        var didFulfillReplaced = false
+
+        controller.$rootNodes
+            .sink { nodes in
+                if !didFulfillReplaced && nodes.contains(where: { $0.name == "reborn.md" }) {
+                    didFulfillReplaced = true
+                    replacedExpectation.fulfill()
+                }
+            }
+            .store(in: &cancellables)
+
+        // Atomically move original root aside and recreate a new directory (new inode) at the same path.
+        try fm.moveItem(at: workspaceRoot, to: movedAsideRoot)
+        try fm.createDirectory(at: workspaceRoot, withIntermediateDirectories: true)
+
+        // Wait briefly for the .rename event's debounced refresh to re-attach the watcher to the new inode.
+        let settleExpectation = expectation(description: "Allow watcher to re-attach to new inode")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            settleExpectation.fulfill()
+        }
+        wait(for: [settleExpectation], timeout: 1.0)
+
+        try Data("# Reborn".utf8).write(to: workspaceRoot.appendingPathComponent("reborn.md"))
+        wait(for: [replacedExpectation], timeout: 2.0)
     }
 }
