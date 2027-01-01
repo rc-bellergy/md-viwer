@@ -559,4 +559,74 @@ final class WorkspaceSessionTests: XCTestCase {
         XCTAssertEqual(session.text, "# Target")
         XCTAssertFalse(session.isDirty)
     }
+
+    func testBackgroundChangePasswordAndRemoveEncryptionAbortOnLockOrStateChange() async throws {
+        let bgEncryptedURL = tempRoot.appendingPathComponent("background.mdenc")
+        let bgPlainURL = tempRoot.appendingPathComponent("background.md")
+        let readmeURL = tempRoot.appendingPathComponent("readme.md")
+        let oldPassword = "bg-old-password"
+        let newPassword = "bg-new-password"
+
+        try Data("# Readme".utf8).write(to: readmeURL)
+        let sealed = try EncryptedNoteCodec.seal(plaintext: "background-secret", password: oldPassword)
+        defer { sealed.keyBuffer.zeroize() }
+        try sealed.armoredData.write(to: bgEncryptedURL)
+
+        let session = WorkspaceSession(settings: settings, idleTimerScheduler: false)
+        try session.openSingleFile(readmeURL)
+        XCTAssertEqual(session.activeFileURL, readmeURL.standardizedFileURL)
+
+        // 1. Background changePasswordForEncryptedNote aborted by lockAllNotesImmediately().
+        let changeTask = Task {
+            try await session.changePasswordForEncryptedNote(
+                at: bgEncryptedURL,
+                currentPassword: oldPassword,
+                newPassword: newPassword
+            )
+        }
+
+        var attempts = 0
+        while !session.isPerformingCryptoWork && attempts < 200 {
+            attempts += 1
+            await Task.yield()
+        }
+        XCTAssertTrue(session.isPerformingCryptoWork, "Expected changePasswordForEncryptedNote to start PBKDF2")
+        session.lockAllNotesImmediately()
+
+        do {
+            try await changeTask.value
+            XCTFail("Expected staleCryptoOperation when locking during background changePasswordForEncryptedNote")
+        } catch let error as WorkspaceSessionError {
+            XCTAssertEqual(error, .staleCryptoOperation)
+        }
+
+        XCTAssertEqual(try Data(contentsOf: bgEncryptedURL), sealed.armoredData)
+        XCTAssertFalse(session.keyStore.isUnlocked(bgEncryptedURL))
+        XCTAssertFalse(session.isPerformingCryptoWork)
+
+        // 2. Background removeEncryptionPermanently aborted by stateRevision change (editing active readme).
+        let removeTask = Task {
+            try await session.removeEncryptionPermanently(at: bgEncryptedURL, password: oldPassword)
+        }
+
+        attempts = 0
+        while !session.isPerformingCryptoWork && attempts < 200 {
+            attempts += 1
+            await Task.yield()
+        }
+        XCTAssertTrue(session.isPerformingCryptoWork, "Expected removeEncryptionPermanently to start PBKDF2")
+        session.updateEditorText("# Readme edited during background decrypt")
+
+        do {
+            _ = try await removeTask.value
+            XCTFail("Expected staleCryptoOperation when workspace state changed during background removeEncryptionPermanently")
+        } catch let error as WorkspaceSessionError {
+            XCTAssertEqual(error, .staleCryptoOperation)
+        }
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: bgEncryptedURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: bgPlainURL.path))
+        XCTAssertEqual(try Data(contentsOf: bgEncryptedURL), sealed.armoredData)
+        XCTAssertFalse(session.isPerformingCryptoWork)
+    }
 }
