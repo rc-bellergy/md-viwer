@@ -1,3 +1,4 @@
+import Combine
 import Darwin
 import Foundation
 import XCTest
@@ -628,5 +629,51 @@ final class WorkspaceSessionTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: bgPlainURL.path))
         XCTAssertEqual(try Data(contentsOf: bgEncryptedURL), sealed.armoredData)
         XCTAssertFalse(session.isPerformingCryptoWork)
+    }
+
+    func testBackgroundLockAndIdleAutoLockPublishObjectWillChangeAndIncrementKeyStoreRevision() async throws {
+        let secretURL = tempRoot.appendingPathComponent("background-lock.mdenc")
+        let readmeURL = tempRoot.appendingPathComponent("plain.md")
+        let password = "background-lock-password"
+
+        try Data("# Plain".utf8).write(to: readmeURL)
+
+        let session = WorkspaceSession(settings: settings, idleTimerScheduler: false)
+        settings.lockOnFileSwitch = false
+        settings.autoLockInterval = .oneMinute
+
+        var changeCount = 0
+        let cancellable = session.objectWillChange.sink { _ in
+            changeCount += 1
+        }
+        defer { cancellable.cancel() }
+
+        // 1. Locking a non-active background unlocked .mdenc must notify observers and bump keyStoreRevision.
+        try await session.createNewEncryptedNote(at: secretURL, password: password, initialText: "secret")
+        _ = try await session.selectFileInWorkspace(readmeURL)
+        XCTAssertEqual(session.documentState, .editingPlaintext)
+        XCTAssertTrue(session.keyStore.isUnlocked(secretURL))
+
+        changeCount = 0
+        let revisionBeforeLockNote = session.keyStoreRevision
+        try session.lockNote(at: secretURL)
+        XCTAssertFalse(session.keyStore.isUnlocked(secretURL))
+        XCTAssertEqual(session.keyStoreRevision, revisionBeforeLockNote + 1)
+        XCTAssertGreaterThan(changeCount, 0)
+
+        // 2. Idle auto-lock while editing a plain .md note must also notify observers and bump keyStoreRevision.
+        _ = try await session.selectFileInWorkspace(secretURL)
+        let unlockedAgain = await session.unlockActiveNote(password: password)
+        XCTAssertTrue(unlockedAgain)
+        _ = try await session.selectFileInWorkspace(readmeURL)
+        XCTAssertEqual(session.documentState, .editingPlaintext)
+        XCTAssertTrue(session.keyStore.isUnlocked(secretURL))
+
+        changeCount = 0
+        let revisionBeforeIdleLock = session.keyStoreRevision
+        session.checkIdleAutoLock(now: Date().addingTimeInterval(settings.autoLockInterval.seconds + 5))
+        XCTAssertFalse(session.keyStore.isUnlocked(secretURL))
+        XCTAssertEqual(session.keyStoreRevision, revisionBeforeIdleLock + 1)
+        XCTAssertGreaterThan(changeCount, 0)
     }
 }

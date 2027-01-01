@@ -61,6 +61,7 @@ final class WorkspaceSession: ObservableObject {
     @Published var isSidebarVisible: Bool
     @Published private(set) var unlockErrorMessage: String?
     @Published private(set) var isPerformingCryptoWork: Bool
+    @Published private(set) var keyStoreRevision: UInt64 = 0
     @Published var externalDeletionAlertFileName: String?
 
     let folderTree: FolderTreeController
@@ -249,6 +250,7 @@ final class WorkspaceSession: ObservableObject {
                     iterations: opened.iterations,
                     for: normalizedURL
                 )
+                keyStoreRevision &+= 1
                 trackEncryptedURL(normalizedURL)
                 activeFileURL = normalizedURL
                 documentState = .editingEncrypted(normalizedURL)
@@ -377,6 +379,7 @@ final class WorkspaceSession: ObservableObject {
                         iterations: opened.iterations,
                         for: normalizedTarget
                     )
+                    keyStoreRevision &+= 1
                     trackEncryptedURL(normalizedTarget)
                     activeFileURL = normalizedTarget
                     documentState = .editingEncrypted(normalizedTarget)
@@ -517,6 +520,7 @@ final class WorkspaceSession: ObservableObject {
                     iterations: session.iterations,
                     for: finalURL
                 )
+                keyStoreRevision &+= 1
                 trackEncryptedURL(finalURL)
             }
 
@@ -564,6 +568,7 @@ final class WorkspaceSession: ObservableObject {
                 iterations: opened.iterations,
                 for: currentURL
             )
+            keyStoreRevision &+= 1
             trackEncryptedURL(currentURL)
             text = opened.plaintext
             isDirty = false
@@ -615,6 +620,7 @@ final class WorkspaceSession: ObservableObject {
                 iterations: output.iterations,
                 for: noteURL
             )
+            keyStoreRevision &+= 1
             trackEncryptedURL(noteURL)
             activeFileURL = noteURL
             documentState = .editingEncrypted(noteURL)
@@ -697,6 +703,7 @@ final class WorkspaceSession: ObservableObject {
         }
 
         keyStore.lockAll()
+        keyStoreRevision &+= 1
         trackedEncryptedURLs.removeAll()
     }
 
@@ -741,6 +748,7 @@ final class WorkspaceSession: ObservableObject {
             iterations: EncryptedNoteCodec.defaultIterations,
             for: normalizedTarget
         )
+        keyStoreRevision &+= 1
         trackEncryptedURL(normalizedTarget)
         activeFileURL = normalizedTarget
         documentState = .editingEncrypted(normalizedTarget)
@@ -822,6 +830,7 @@ final class WorkspaceSession: ObservableObject {
             iterations: EncryptedNoteCodec.defaultIterations,
             for: targetURL
         )
+        keyStoreRevision &+= 1
         trackEncryptedURL(targetURL)
         activeFileURL = targetURL
         documentState = .editingEncrypted(targetURL)
@@ -901,6 +910,7 @@ final class WorkspaceSession: ObservableObject {
                 iterations: EncryptedNoteCodec.defaultIterations,
                 for: normalizedURL
             )
+            keyStoreRevision &+= 1
             trackEncryptedURL(normalizedURL)
         } else {
             rekeyed.keyBuffer.zeroize()
@@ -998,6 +1008,7 @@ final class WorkspaceSession: ObservableObject {
         for trackedURL in existingTracked {
             if let migrated = relocatedURL(for: trackedURL, from: normalizedOld, to: normalizedNew) {
                 keyStore.migrate(from: trackedURL, to: migrated)
+                keyStoreRevision &+= 1
                 updatedTracked.insert(migrated)
             } else {
                 updatedTracked.insert(trackedURL)
@@ -1032,6 +1043,7 @@ final class WorkspaceSession: ObservableObject {
         }
         if keyStore.isUnlocked(normalizedTrashed) {
             keyStore.lock(url: normalizedTrashed)
+            keyStoreRevision &+= 1
             didLockAnyKey = true
         }
         if didLockAnyKey {
@@ -1132,7 +1144,11 @@ final class WorkspaceSession: ObservableObject {
 
     private func lockKeyAndUntrack(for url: URL) {
         let normalizedURL = standardized(url)
+        let wasUnlocked = keyStore.isUnlocked(normalizedURL)
         keyStore.lock(url: normalizedURL)
+        if wasUnlocked {
+            keyStoreRevision &+= 1
+        }
         trackedEncryptedURLs = trackedEncryptedURLs.filter { !isSamePath($0, normalizedURL) }
     }
 
