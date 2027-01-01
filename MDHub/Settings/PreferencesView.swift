@@ -152,6 +152,28 @@ private struct GeneralPreferencesTab: View {
                     .padding(8)
                 }
 
+                GroupBox("Security") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("Auto-Lock Encrypted Notes")
+                                .frame(width: 150, alignment: .trailing)
+                            Picker("", selection: $settings.autoLockInterval) {
+                                ForEach(AutoLockInterval.allCases) { option in
+                                    Text(option.title).tag(option)
+                                }
+                            }
+                            .labelsHidden()
+                            .frame(maxWidth: 260)
+                        }
+
+                        VStack(alignment: .leading, spacing: 7) {
+                            Toggle("Lock immediately when switching to another file", isOn: $settings.lockOnFileSwitch)
+                        }
+                        .padding(.leading, 158)
+                    }
+                    .padding(8)
+                }
+
                 GroupBox("Authorized Image Folders") {
                     VStack(alignment: .leading, spacing: 8) {
                         if settings.authorizedFolders.isEmpty {
