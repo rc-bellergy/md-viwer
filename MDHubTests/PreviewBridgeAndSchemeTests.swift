@@ -66,13 +66,13 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
             authorizedFoldersProvider: { [docDir] }
         )
 
-        let allowedURL = URL(string: "omd-local://doc/chart.png")!
+        let allowedURL = URL(string: "mdhub-local://doc/chart.png")!
         XCTAssertEqual(handler.resolveURL(for: allowedURL)?.standardizedFileURL, okFile.standardizedFileURL)
 
-        let traversalURL = URL(string: "omd-local://doc/../outside/secret.png")!
+        let traversalURL = URL(string: "mdhub-local://doc/../outside/secret.png")!
         XCTAssertNil(handler.resolveURL(for: traversalURL))
 
-        let absTraversalURL = URL(string: "omd-local://abs" + secretFile.path)!
+        let absTraversalURL = URL(string: "mdhub-local://abs" + secretFile.path)!
         XCTAssertNil(handler.resolveURL(for: absTraversalURL))
     }
 
@@ -99,11 +99,11 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
             authorizedFoldersProvider: { [extraAuthDir] }
         )
 
-        XCTAssertNil(handler.resolveURL(for: URL(string: "omd-local://doc/escape.png")!))
-        XCTAssertNil(handler.resolveURL(for: URL(string: "omd-local://doc/../docs-secret/secret.png")!))
-        XCTAssertNil(handler.resolveURL(for: URL(string: "omd-local://abs" + secretFile.path)!))
+        XCTAssertNil(handler.resolveURL(for: URL(string: "mdhub-local://doc/escape.png")!))
+        XCTAssertNil(handler.resolveURL(for: URL(string: "mdhub-local://doc/../docs-secret/secret.png")!))
+        XCTAssertNil(handler.resolveURL(for: URL(string: "mdhub-local://abs" + secretFile.path)!))
 
-        let allowedShared = URL(string: "omd-local://abs" + sharedFile.path)!
+        let allowedShared = URL(string: "mdhub-local://abs" + sharedFile.path)!
         XCTAssertEqual(handler.resolveURL(for: allowedShared)?.standardizedFileURL, sharedFile.standardizedFileURL)
     }
 
@@ -125,14 +125,14 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
 
         let webView = WKWebView(frame: .zero)
 
-        let okTask = MockURLSchemeTask(url: URL(string: "omd-local://doc/photo.png")!)
+        let okTask = MockURLSchemeTask(url: URL(string: "mdhub-local://doc/photo.png")!)
         handler.webView(webView, start: okTask)
         XCTAssertTrue(okTask.didFinishCalled)
         XCTAssertNil(okTask.error)
         XCTAssertEqual((okTask.response as? HTTPURLResponse)?.mimeType, "image/png")
         XCTAssertEqual(okTask.receivedData, pngData)
 
-        let missingTask = MockURLSchemeTask(url: URL(string: "omd-local://doc/missing.png")!)
+        let missingTask = MockURLSchemeTask(url: URL(string: "mdhub-local://doc/missing.png")!)
         handler.webView(webView, start: missingTask)
         XCTAssertTrue(missingTask.didFinishCalled)
         XCTAssertNil(missingTask.error)
@@ -238,7 +238,7 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
         XCTAssertTrue(html.contains("data-source-line=\"1\""))
         XCTAssertTrue(html.contains("Heading One"))
         XCTAssertTrue(html.contains("mjx-container"))
-        XCTAssertTrue(html.contains("omd-local://doc?path=chart.png"))
+        XCTAssertTrue(html.contains("mdhub-local://doc?path=chart.png"))
         XCTAssertTrue(html.contains("hljs"))
         XCTAssertTrue(tocHTML.contains("Heading One"))
         XCTAssertTrue(themeCSS.contains("--bg"))
@@ -265,26 +265,26 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
         )
 
         // Encoded query path avoids WKWebView dot-collapsing ../shared/logo.png
-        let siblingQueryURL = URL(string: "omd-local://doc?path=..%2Fshared%2Flogo.png")!
+        let siblingQueryURL = URL(string: "mdhub-local://doc?path=..%2Fshared%2Flogo.png")!
         XCTAssertEqual(handler.resolveURL(for: siblingQueryURL)?.standardizedFileURL, logoFile.standardizedFileURL)
 
-        let rawSiblingQueryURL = URL(string: "omd-local://doc?path=../shared/logo.png")!
+        let rawSiblingQueryURL = URL(string: "mdhub-local://doc?path=../shared/logo.png")!
         XCTAssertEqual(handler.resolveURL(for: rawSiblingQueryURL)?.standardizedFileURL, logoFile.standardizedFileURL)
 
         // Direct fallback into authorizedFolders even when documentDirectory is non-nil
-        let directFallbackURL = URL(string: "omd-local://doc?path=logo.png")!
+        let directFallbackURL = URL(string: "mdhub-local://doc?path=logo.png")!
         XCTAssertEqual(handler.resolveURL(for: directFallbackURL)?.standardizedFileURL, logoFile.standardizedFileURL)
 
         // Unauthorized sibling traversal remains blocked
-        let outsideQueryURL = URL(string: "omd-local://doc?path=../outside/secret.png")!
+        let outsideQueryURL = URL(string: "mdhub-local://doc?path=../outside/secret.png")!
         XCTAssertNil(handler.resolveURL(for: outsideQueryURL))
 
         // Absolute query path respects authorized roots
-        var absAllowedComponents = URLComponents(string: "omd-local://abs")!
+        var absAllowedComponents = URLComponents(string: "mdhub-local://abs")!
         absAllowedComponents.queryItems = [URLQueryItem(name: "path", value: logoFile.path)]
         XCTAssertEqual(handler.resolveURL(for: absAllowedComponents.url!)?.standardizedFileURL, logoFile.standardizedFileURL)
 
-        var absBlockedComponents = URLComponents(string: "omd-local://abs")!
+        var absBlockedComponents = URLComponents(string: "mdhub-local://abs")!
         absBlockedComponents.queryItems = [URLQueryItem(name: "path", value: secretFile.path)]
         XCTAssertNil(handler.resolveURL(for: absBlockedComponents.url!))
     }
@@ -325,8 +325,8 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
         ) as? [String] ?? []
 
         XCTAssertEqual(srcs, [
-            "omd-local://doc?path=..%2Fshared%2Flogo.png",
-            "omd-local://abs?path=%2Ftmp%2Fpic.png"
+            "mdhub-local://doc?path=..%2Fshared%2Flogo.png",
+            "mdhub-local://abs?path=%2Ftmp%2Fpic.png"
         ])
     }
 
@@ -464,7 +464,7 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
         XCTAssertEqual(evaluatePolicy(.linkActivated, url: otherFileFragmentURL), .cancel)
         XCTAssertEqual(openedURLs.count, 2)
 
-        let localImageLinkURL = URL(string: "omd-local://doc/chart.png")!
+        let localImageLinkURL = URL(string: "mdhub-local://doc/chart.png")!
         XCTAssertEqual(evaluatePolicy(.linkActivated, url: localImageLinkURL), .cancel)
         XCTAssertEqual(openedURLs.count, 2)
 
@@ -477,14 +477,14 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
         XCTAssertEqual(openedURLs.last, blankExternal)
         XCTAssertEqual(evaluateDelegateActionWithNilTargetFrame(.other, url: shellURL), .cancel)
 
-        // Block non-linkActivated navigations to omd-local://, remote sites, and arbitrary files (H2 / M1)
-        XCTAssertEqual(evaluatePolicy(.other, url: URL(string: "omd-local://doc?path=evil.html")!), .cancel)
-        XCTAssertEqual(evaluatePolicy(.other, url: URL(string: "omd-local://doc?path=diagram.svg")!), .cancel)
+        // Block non-linkActivated navigations to mdhub-local://, remote sites, and arbitrary files (H2 / M1)
+        XCTAssertEqual(evaluatePolicy(.other, url: URL(string: "mdhub-local://doc?path=evil.html")!), .cancel)
+        XCTAssertEqual(evaluatePolicy(.other, url: URL(string: "mdhub-local://doc?path=diagram.svg")!), .cancel)
         XCTAssertEqual(evaluatePolicy(.other, url: httpsURL), .cancel)
         XCTAssertEqual(evaluatePolicy(.formSubmitted, url: httpsURL), .cancel)
         XCTAssertEqual(evaluatePolicy(.other, url: fileURL), .cancel)
 
-        // Block all subframe navigations (isMainFrame == false) including shell, fragment, omd-local://, and https://
+        // Block all subframe navigations (isMainFrame == false) including shell, fragment, mdhub-local://, and https://
         XCTAssertEqual(evaluatePolicy(.other, url: shellURL, isMainFrame: false), .cancel)
         XCTAssertEqual(evaluatePolicy(.other, url: fragmentURL, isMainFrame: false), .cancel)
         XCTAssertEqual(evaluatePolicy(.linkActivated, url: fragmentURL, isMainFrame: false), .cancel)
@@ -654,7 +654,7 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
             authorizedFoldersProvider: { [assetsDir] }
         )
 
-        let url = URL(string: "omd-local://doc?path=assets%2Fstep4.png&rev=2")!
+        let url = URL(string: "mdhub-local://doc?path=assets%2Fstep4.png&rev=2")!
         XCTAssertEqual(handler.resolveURL(for: url)?.standardizedFileURL, imageURL.standardizedFileURL)
     }
 
@@ -738,7 +738,7 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
         XCTAssertTrue(webView.uiDelegate === controller)
         XCTAssertTrue(webView.contextMenuHandler === controller)
 
-        let localImageURL = URL(string: "omd-local://doc/pixel.png")!
+        let localImageURL = URL(string: "mdhub-local://doc/pixel.png")!
         await controller.openImage(url: localImageURL)
         XCTAssertEqual(openedURLs.last?.standardizedFileURL, imageFile.standardizedFileURL)
 
@@ -766,7 +766,7 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
         let copiedImages = NSPasteboard.general.readObjects(forClasses: [NSImage.self], options: nil) as? [NSImage]
         XCTAssertEqual(copiedImages?.count, 1)
 
-        // WKUIDelegate createWebViewWith blocks local file / omd-local / script window.open (M3)
+        // WKUIDelegate createWebViewWith blocks local file / mdhub-local / script window.open (M3)
         // and only opens external http/https/mailto for .linkActivated
         let countBeforeCreate = openedURLs.count
         let localWindowOpen = MockNavigationAction(navigationType: .other, url: localImageURL)
@@ -946,24 +946,24 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
             authorizedFoldersProvider: { [docDir] }
         )
 
-        XCTAssertNil(handler.resolveURL(for: URL(string: "omd-local://doc?path=secret.txt")!))
-        XCTAssertNil(handler.resolveURL(for: URL(string: "omd-local://doc?path=evil.html")!))
-        XCTAssertNil(handler.resolveURL(for: URL(string: "omd-local://doc?path=run.command")!))
-        XCTAssertNil(handler.resolveURL(for: URL(string: "omd-local://doc?path=id_rsa")!))
-        XCTAssertNil(handler.resolveURL(for: URL(string: "omd-local://doc?path=disguised.png")!))
-        XCTAssertNil(handler.resolveURL(for: URL(string: "omd-local://doc?path=disguised.txt")!))
+        XCTAssertNil(handler.resolveURL(for: URL(string: "mdhub-local://doc?path=secret.txt")!))
+        XCTAssertNil(handler.resolveURL(for: URL(string: "mdhub-local://doc?path=evil.html")!))
+        XCTAssertNil(handler.resolveURL(for: URL(string: "mdhub-local://doc?path=run.command")!))
+        XCTAssertNil(handler.resolveURL(for: URL(string: "mdhub-local://doc?path=id_rsa")!))
+        XCTAssertNil(handler.resolveURL(for: URL(string: "mdhub-local://doc?path=disguised.png")!))
+        XCTAssertNil(handler.resolveURL(for: URL(string: "mdhub-local://doc?path=disguised.txt")!))
 
-        XCTAssertEqual(handler.resolveURL(for: URL(string: "omd-local://doc?path=ok.png")!)?.standardizedFileURL, validPNG.standardizedFileURL)
-        XCTAssertEqual(handler.resolveURL(for: URL(string: "omd-local://doc?path=diagram.svg")!)?.standardizedFileURL, validSVG.standardizedFileURL)
+        XCTAssertEqual(handler.resolveURL(for: URL(string: "mdhub-local://doc?path=ok.png")!)?.standardizedFileURL, validPNG.standardizedFileURL)
+        XCTAssertEqual(handler.resolveURL(for: URL(string: "mdhub-local://doc?path=diagram.svg")!)?.standardizedFileURL, validSVG.standardizedFileURL)
 
         let webView = WKWebView(frame: .zero)
-        let blockedTask = MockURLSchemeTask(url: URL(string: "omd-local://doc?path=secret.txt")!)
+        let blockedTask = MockURLSchemeTask(url: URL(string: "mdhub-local://doc?path=secret.txt")!)
         handler.webView(webView, start: blockedTask)
         let blockedBody = String(data: blockedTask.receivedData, encoding: .utf8) ?? ""
         XCTAssertFalse(blockedBody.contains("TOP-SECRET-VALUE"))
         XCTAssertTrue(blockedBody.contains("Image unavailable"))
 
-        let okTask = MockURLSchemeTask(url: URL(string: "omd-local://doc?path=diagram.svg")!)
+        let okTask = MockURLSchemeTask(url: URL(string: "mdhub-local://doc?path=diagram.svg")!)
         handler.webView(webView, start: okTask)
         let httpResponse = try XCTUnwrap(okTask.response as? HTTPURLResponse)
         XCTAssertEqual(httpResponse.value(forHTTPHeaderField: "X-Content-Type-Options"), "nosniff")
@@ -978,7 +978,7 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
             authorizedFoldersProvider: { [docDir] },
             maxImageFileSizeBytes: 2
         )
-        let oversizedTask = MockURLSchemeTask(url: URL(string: "omd-local://doc?path=ok.png")!)
+        let oversizedTask = MockURLSchemeTask(url: URL(string: "mdhub-local://doc?path=ok.png")!)
         tinyCapHandler.webView(webView, start: oversizedTask)
         let oversizedBody = String(data: oversizedTask.receivedData, encoding: .utf8) ?? ""
         XCTAssertTrue(oversizedBody.contains("Image unavailable"))
@@ -1031,7 +1031,7 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
         <img src=x onerror="window.__xss='img-onerror'">
         <svg onload="window.__xss='svg-onload'"><script>window.__xss='svg-script'</script></svg>
         <script>window.__xss='script-tag'</script>
-        <iframe src="omd-local://doc?path=secret.txt"></iframe>
+        <iframe src="mdhub-local://doc?path=secret.txt"></iframe>
         <meta http-equiv="refresh" content="0;url=https://example.com">
         <form action="https://example.com"><input type="password" value="spoof"><button>Login</button></form>
         <style>body { background: url('https://evil.example/leak'); }</style>
@@ -1099,7 +1099,7 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
         XCTAssertEqual(summary["hasTableBr"] as? Bool, true)
         XCTAssertEqual(summary["hasKbd"] as? Bool, true)
         XCTAssertEqual(summary["hasDetails"] as? Bool, true)
-        XCTAssertEqual(summary["rawLocalSrc"] as? String, "omd-local://doc?path=local.png")
+        XCTAssertEqual(summary["rawLocalSrc"] as? String, "mdhub-local://doc?path=local.png")
         XCTAssertEqual(summary["rawLocalWidth"] as? String, "240")
         XCTAssertEqual(summary["hasMath"] as? Bool, true)
         XCTAssertEqual(summary["renderBridgeLocked"] as? Bool, true)
@@ -1167,7 +1167,7 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
         ) as? [String: Any]
         let disabledResult = try XCTUnwrap(rawDisabled)
         let csp = disabledResult["csp"] as? String ?? ""
-        XCTAssertTrue(csp.contains("img-src omd-local: data: https:;"))
+        XCTAssertTrue(csp.contains("img-src mdhub-local: data: https:;"))
         XCTAssertFalse(csp.contains("http:;"))
 
         let disabledItems = try XCTUnwrap(disabledResult["items"] as? [[String: Any]])

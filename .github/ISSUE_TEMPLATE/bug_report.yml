@@ -1,0 +1,61 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in MDHub
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue! For **security or encryption vulnerabilities**, please do **not** open a public issue—use [GitHub Private Vulnerability Reporting](https://github.com/rc-bellergy/mdhub/security/advisories/new) instead.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: A clear and concise description of what went wrong.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce
+      description: Step-by-step instructions to reproduce the behavior.
+      placeholder: |
+        1. Open a folder or Markdown file...
+        2. Click on...
+        3. Observe...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+      description: What did you expect to happen?
+    validations:
+      required: true
+
+  - type: input
+    id: app-version
+    attributes:
+      label: MDHub Version
+      placeholder: "e.g. 1.0.0 (or commit hash)"
+    validations:
+      required: true
+
+  - type: input
+    id: macos-version
+    attributes:
+      label: macOS Version & Architecture
+      placeholder: "e.g. macOS 15.2 (Apple Silicon / Intel)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional Context / Screenshots
+      description: Add screenshots, sample Markdown (without sensitive data), or logs if helpful.
+    validations:
+      required: false

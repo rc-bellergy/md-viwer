@@ -8,7 +8,7 @@ final class EncryptedNoteCodecTests: XCTestCase {
 
     func testEncryptedUTTypeConformsToDataAndNotPlainText() {
         let encryptedType = UTType.encryptedMarkdownNote
-        XCTAssertEqual(encryptedType.identifier, "com.mdhub.encrypted-markdown")
+        XCTAssertEqual(encryptedType.identifier, "io.github.rc-bellergy.mdhub.encrypted-markdown")
         XCTAssertTrue(encryptedType.conforms(to: .data))
         XCTAssertFalse(encryptedType.conforms(to: .plainText))
 

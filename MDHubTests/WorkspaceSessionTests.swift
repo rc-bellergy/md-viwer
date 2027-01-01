@@ -19,7 +19,7 @@ final class WorkspaceSessionTests: XCTestCase {
             .appendingPathComponent("MDHubWorkspaceSessionTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
 
-        defaultsSuiteName = "com.mdhub.tests.workspace-session.\(UUID().uuidString)"
+        defaultsSuiteName = "io.github.rc-bellergy.mdhub.tests.workspace-session.\(UUID().uuidString)"
         userDefaults = try XCTUnwrap(UserDefaults(suiteName: defaultsSuiteName))
         userDefaults.removePersistentDomain(forName: defaultsSuiteName)
         settings = AppSettings(userDefaults: userDefaults)

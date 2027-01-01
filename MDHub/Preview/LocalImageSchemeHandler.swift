@@ -2,7 +2,7 @@ import Foundation
 import WebKit
 
 final class LocalImageSchemeHandler: NSObject, WKURLSchemeHandler {
-    static let scheme = "omd-local"
+    static let scheme = "mdhub-local"
     static let maxImageFileSizeBytes = 32 * 1024 * 1024
 
     private let documentDirectoryProvider: () -> URL?

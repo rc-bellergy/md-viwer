@@ -1,6 +1,6 @@
 # MDHub Encryption & Security Specification
 
-MDHub supports audit-grade client-side encryption for Markdown and plain-text notes using the dedicated `.mdenc` format (`com.mdhub.encrypted-markdown`, conforming to `public.data`).
+MDHub supports authenticated client-side encryption for Markdown and plain-text notes using the dedicated `.mdenc` format (`io.github.rc-bellergy.mdhub.encrypted-markdown`, conforming to `public.data`).
 
 > **Scope:** Encryption applies strictly to Markdown / plain-text notes read and written inside MDHub. External binary documents (`.docx`, `.xlsx`, `.pdf`, standalone images) are intentionally excluded so decrypted plaintext never needs to be written to disk for external applications.
 
@@ -57,3 +57,11 @@ Bytes `0..<48` (magic, version, algorithms, flags, iterations, and salt) are bou
 | Tamper / Wrong Password | Silent corruption possible; no error handling | Always fails cleanly via 16-byte GCM tag |
 | Plaintext Residue | Editor buffer replacement; Local History, Undo, Hot Exit remain | Dedicated encrypted file, zeroized keys, cleared Undo/IME/DOM |
 | Legacy Compatibility | — | Intentionally unsupported |
+
+---
+
+## Security Notice & Disclaimer
+
+- **No Password Recovery:** Passwords are never stored or transmitted. If you forget your password, encrypted `.mdenc` notes cannot be recovered.
+- **Independent Audit Status:** While MDHub uses standard Apple CryptoKit / CommonCrypto primitives (`PBKDF2-HMAC-SHA256`, `AES-256-GCM`) and automated test coverage, this implementation has **not** undergone a formal independent third-party cryptographic audit.
+- **No Warranty:** In accordance with Sections 15–17 of the [GNU GPL v3.0](../LICENSE), MDHub is provided **"AS IS"** without warranty of any kind. Always keep independent backups of important documents.

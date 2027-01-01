@@ -600,7 +600,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.mdhub.MDHub;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.rc-bellergy.mdhub;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 			};
@@ -625,7 +625,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.mdhub.MDHub;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.rc-bellergy.mdhub;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 			};
@@ -703,7 +703,7 @@
 					"@loader_path/../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.mdhub.MDHubTests;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.rc-bellergy.mdhub.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MDHub.app/Contents/MacOS/MDHub";
 			};
@@ -724,7 +724,7 @@
 					"@loader_path/../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.mdhub.MDHubTests;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.rc-bellergy.mdhub.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MDHub.app/Contents/MacOS/MDHub";
 			};

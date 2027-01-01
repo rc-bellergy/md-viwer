@@ -10,7 +10,7 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
     @Published private(set) var isShellLoaded: Bool = false
     @Published private(set) var sanitizationRevision: UInt64 = 0
 
-    private static let clearConfidentialDOMScript = "(function() { if (window.renderMarkdown) { const t = document.getElementById('toc'); if (t) { t.innerHTML = ''; t.hidden = true; } const c = document.getElementById('content'); if (c) { c.innerHTML = ''; c.className = 'omd-no-math'; } window.scrollTo(0, 0); } return true; })();"
+    private static let clearConfidentialDOMScript = "(function() { if (window.renderMarkdown) { const t = document.getElementById('toc'); if (t) { t.innerHTML = ''; t.hidden = true; } const c = document.getElementById('content'); if (c) { c.innerHTML = ''; c.className = 'mdhub-no-math'; } window.scrollTo(0, 0); } return true; })();"
 
     private let themeManager: ThemeManager
     private let openExternalURL: (URL) -> Void
