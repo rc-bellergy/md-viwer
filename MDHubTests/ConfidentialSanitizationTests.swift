@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import WebKit
 import XCTest
 @testable import MDHub
@@ -105,5 +106,60 @@ final class ConfidentialSanitizationTests: XCTestCase {
         let updatedText = "# Updated\n\nReplaced atomically."
         try MarkdownDocument.saveText(updatedText, to: textURL)
         XCTAssertEqual(try MarkdownDocument.loadText(from: textURL), updatedText)
+    }
+
+    @MainActor
+    func testResetConfidentialStateDuringIMEMarkedTextDoesNotPropagateToBinding() {
+        let suiteName = "ConfidentialIMEResetTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = AppSettings(userDefaults: defaults)
+        var text = ""
+        let binding = Binding(get: { text }, set: { text = $0 })
+        let bridge = EditorActionBridge()
+
+        let editorView = MarkdownEditorView(
+            text: binding,
+            documentURL: nil,
+            isCollapsed: false,
+            settings: settings,
+            actionBridge: bridge
+        )
+        let coordinator = editorView.makeCoordinator()
+        let scrollView = editorView.makeConfiguredScrollView(coordinator: coordinator)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 400),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false
+        )
+        window.contentView = scrollView
+        let textView = scrollView.documentView as! HighlightingTextView
+        window.makeFirstResponder(textView)
+
+        textView.insertText("Top Secret ", replacementRange: NSRange(location: 0, length: 0))
+        textView.didProcessTextChangeForTest()
+        XCTAssertEqual(text, "Top Secret ")
+        XCTAssertEqual(textView.undoManager?.canUndo, true)
+
+        let endLocation = (textView.string as NSString).length
+        textView.setMarkedText(
+            "機密",
+            selectedRange: NSRange(location: 2, length: 0),
+            replacementRange: NSRange(location: endLocation, length: 0)
+        )
+        XCTAssertTrue(textView.hasMarkedText())
+
+        // Caller clears the binding first, then triggers confidential teardown
+        text = ""
+        bridge.resetConfidentialState?()
+
+        XCTAssertEqual(text, "")
+        XCTAssertEqual(textView.string, "")
+        XCTAssertFalse(textView.hasMarkedText())
+        XCTAssertEqual(textView.selectedRange(), NSRange(location: 0, length: 0))
+        XCTAssertEqual(textView.undoManager?.canUndo, false)
+        XCTAssertEqual(textView.undoManager?.canRedo, false)
     }
 }

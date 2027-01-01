@@ -36,6 +36,7 @@ final class HighlightingTextView: NSTextView {
     private var didOpenFallbackUndoGroup = false
     private var isApplyingSyntaxHighlighting = false
     private var suppressScrollNotifications = false
+    private(set) var isResettingConfidentialState = false
 
     override var undoManager: UndoManager? {
         if let manager = super.undoManager {
@@ -57,7 +58,7 @@ final class HighlightingTextView: NSTextView {
     }
 
     func shouldApplyLiveSyntaxHighlighting() -> Bool {
-        !hasMarkedText()
+        !isResettingConfidentialState && !hasMarkedText()
     }
 
     func applySyntaxHighlightingIfAllowed() {
@@ -102,6 +103,14 @@ final class HighlightingTextView: NSTextView {
     }
 
     func resetConfidentialState() {
+        isResettingConfidentialState = true
+        let previousSuppress = suppressScrollNotifications
+        suppressScrollNotifications = true
+        defer {
+            suppressScrollNotifications = previousSuppress
+            isResettingConfidentialState = false
+        }
+
         if enclosingScrollView?.isFindBarVisible == true {
             let sender = NSMenuItem()
             sender.tag = NSTextFinder.Action.hideFindInterface.rawValue
@@ -111,19 +120,16 @@ final class HighlightingTextView: NSTextView {
             }
         }
 
-        let previousSuppress = suppressScrollNotifications
-        suppressScrollNotifications = true
-        defer { suppressScrollNotifications = previousSuppress }
-
-        if hasMarkedText() {
-            unmarkText()
-        }
+        inputContext?.discardMarkedText()
         didOpenFallbackUndoGroup = false
         while fallbackUndoManager.groupingLevel > 0 {
             fallbackUndoManager.endUndoGrouping()
         }
 
         string = ""
+        if hasMarkedText() {
+            unmarkText()
+        }
         setSelectedRange(NSRange(location: 0, length: 0))
         undoManager?.removeAllActions()
         fallbackUndoManager.removeAllActions()
@@ -199,6 +205,7 @@ final class HighlightingTextView: NSTextView {
         let openedHere: Bool
         if super.undoManager == nil,
            allowsUndo,
+           !isResettingConfidentialState,
            !fallbackUndoManager.isUndoing,
            !fallbackUndoManager.isRedoing,
            fallbackUndoManager.groupingLevel == 0 {
@@ -218,6 +225,7 @@ final class HighlightingTextView: NSTextView {
     }
 
     override func didChangeText() {
+        guard !isResettingConfidentialState else { return }
         super.didChangeText()
         applySyntaxHighlightingIfAllowed()
         if perCharacterUndo && !hasMarkedText() {
