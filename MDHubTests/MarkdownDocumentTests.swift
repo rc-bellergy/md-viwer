@@ -47,4 +47,23 @@ final class MarkdownDocumentTests: XCTestCase {
             .appendingPathComponent("nonexistent-\(UUID().uuidString).md")
         XCTAssertThrowsError(try MarkdownDocument.loadText(from: missingURL))
     }
+
+    func testDecodeAndLoadRejectOversizedFiles() throws {
+        let payload = Data(repeating: 0x41, count: 128)
+        XCTAssertThrowsError(try MarkdownDocument.decode(data: payload, maxBytes: 64)) { error in
+            XCTAssertEqual(error as? MarkdownDocumentError, .fileTooLarge(actualBytes: 128, maxBytes: 64))
+        }
+
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("MDHubSizeTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let largeFile = tempDir.appendingPathComponent("big.md")
+        try payload.write(to: largeFile)
+        XCTAssertThrowsError(try MarkdownDocument.loadData(from: largeFile, maxBytes: 64)) { error in
+            XCTAssertEqual(error as? MarkdownDocumentError, .fileTooLarge(actualBytes: 128, maxBytes: 64))
+        }
+        XCTAssertEqual(try MarkdownDocument.loadData(from: largeFile, maxBytes: 128), payload)
+    }
 }

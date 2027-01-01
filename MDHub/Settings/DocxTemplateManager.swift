@@ -12,6 +12,7 @@ struct DocxTemplateDescriptor: Identifiable, Hashable {
 enum DocxTemplateManagerError: LocalizedError {
     case unsupportedFileType
     case unreadableFile
+    case macroEnabledTemplateNotAllowed
     case invalidTemplate(Error)
 
     var errorDescription: String? {
@@ -20,6 +21,8 @@ enum DocxTemplateManagerError: LocalizedError {
             return "Please select a valid Word template (.docx or .dotx)."
         case .unreadableFile:
             return "Unable to read the selected template file."
+        case .macroEnabledTemplateNotAllowed:
+            return "Macro-enabled templates containing VBA code are not allowed for security reasons."
         case .invalidTemplate(let underlying):
             return "Invalid Master Template: \(underlying.localizedDescription)"
         }
@@ -90,7 +93,12 @@ final class DocxTemplateManager: ObservableObject {
         let summary: DocxTemplateSummary
         do {
             let archive = try ZipArchive(data: data)
+            if DocxTemplateInspector.containsMacroParts(in: archive) {
+                throw DocxTemplateManagerError.macroEnabledTemplateNotAllowed
+            }
             summary = try DocxTemplateInspector.inspect(archive: archive).summary
+        } catch let error as DocxTemplateManagerError {
+            throw error
         } catch {
             throw DocxTemplateManagerError.invalidTemplate(error)
         }

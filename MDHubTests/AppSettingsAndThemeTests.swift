@@ -251,4 +251,24 @@ final class AppSettingsAndThemeTests: XCTestCase {
         // Stored authorizedFolders remains unchanged
         XCTAssertEqual(settings.authorizedFolders.map(\.standardizedFileURL), [authFolder1, authFolder2])
     }
+
+    func testBroadScopeFolderDetectionFlagsRootHomeAndSystemPaths() {
+        let fakeHome = URL(fileURLWithPath: "/Users/alice")
+
+        XCTAssertTrue(AppSettings.isBroadScopeFolder(URL(fileURLWithPath: "/"), homeDirectory: fakeHome))
+        XCTAssertTrue(AppSettings.isBroadScopeFolder(fakeHome, homeDirectory: fakeHome))
+        XCTAssertTrue(AppSettings.isBroadScopeFolder(URL(fileURLWithPath: "/Users"), homeDirectory: fakeHome))
+        XCTAssertTrue(AppSettings.isBroadScopeFolder(URL(fileURLWithPath: "/Volumes"), homeDirectory: fakeHome))
+        XCTAssertTrue(AppSettings.isBroadScopeFolder(URL(fileURLWithPath: "/System"), homeDirectory: fakeHome))
+        XCTAssertTrue(AppSettings.isBroadScopeFolder(URL(fileURLWithPath: "/Applications"), homeDirectory: fakeHome))
+        XCTAssertTrue(AppSettings.isBroadScopeFolder(URL(fileURLWithPath: "/Library"), homeDirectory: fakeHome))
+
+        let specificProject = URL(fileURLWithPath: "/Users/alice/Projects/notes/assets")
+        XCTAssertFalse(AppSettings.isBroadScopeFolder(specificProject, homeDirectory: fakeHome))
+
+        XCTAssertNil(AppSettings.broadScopeWarningMessage(for: [specificProject], homeDirectory: fakeHome))
+        let warning = AppSettings.broadScopeWarningMessage(for: [specificProject, fakeHome], homeDirectory: fakeHome)
+        XCTAssertNotNil(warning)
+        XCTAssertTrue(warning?.contains("/Users/alice") == true)
+    }
 }

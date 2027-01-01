@@ -8,10 +8,14 @@ struct EditorImageMatch: Equatable {
 }
 
 final class InlineImageController: NSObject, NSLayoutManagerDelegate {
+    static let maxImageFileSizeBytes = 32 * 1024 * 1024
+
     private static let imagePattern = try! NSRegularExpression(
         pattern: #"!\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)"#,
         options: []
     )
+
+    var maxImageFileSizeBytes: Int = InlineImageController.maxImageFileSizeBytes
 
     private let verticalPaddingTotal: CGFloat = 12
     private let verticalPaddingEachSide: CGFloat = 6
@@ -262,9 +266,14 @@ final class InlineImageController: NSObject, NSLayoutManagerDelegate {
         )
 
         for candidate in candidates {
-            let resolved = candidate.standardizedFileURL.resolvingSymlinksInPath()
+            let standardized = candidate.standardizedFileURL
+            guard LocalImageSchemeHandler.supportedImageMIMEType(for: standardized) != nil else {
+                continue
+            }
+            let resolved = standardized.resolvingSymlinksInPath()
             let canonicalPath = resolved.path
-            guard isCanonicalPathAllowed(canonicalPath, allowedRoots: canonicalAllowedRoots) else {
+            guard isCanonicalPathAllowed(canonicalPath, allowedRoots: canonicalAllowedRoots),
+                  LocalImageSchemeHandler.supportedImageMIMEType(for: resolved) != nil else {
                 continue
             }
 
@@ -331,7 +340,11 @@ final class InlineImageController: NSObject, NSLayoutManagerDelegate {
 
     private func cachedImage(for url: URL) -> NSImage? {
         let canonicalURL = url.standardizedFileURL.resolvingSymlinksInPath()
-        let modTimestamp = (try? canonicalURL.resourceValues(forKeys: [.contentModificationDateKey]))?
+        let resourceValues = try? canonicalURL.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+        if let fileSize = resourceValues?.fileSize, fileSize > maxImageFileSizeBytes {
+            return nil
+        }
+        let modTimestamp = resourceValues?
             .contentModificationDate?
             .timeIntervalSince1970 ?? 0
         let cacheKey = "\(canonicalURL.path)|\(modTimestamp)" as NSString

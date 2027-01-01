@@ -204,6 +204,47 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    private static let broadSystemPaths: Set<String> = [
+        "/",
+        "/Users",
+        "/Volumes",
+        "/System",
+        "/Applications",
+        "/Library",
+        "/private",
+        "/var",
+        "/tmp"
+    ]
+
+    /// Returns true if `url` points to a very broad directory (e.g. `/`, user home directory,
+    /// or top-level system directories) where granting image read access expands exposure unnecessarily.
+    static func isBroadScopeFolder(
+        _ url: URL,
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> Bool {
+        let canonicalPath = url.standardizedFileURL.resolvingSymlinksInPath().path
+        let homePath = homeDirectory.standardizedFileURL.resolvingSymlinksInPath().path
+
+        if Self.broadSystemPaths.contains(canonicalPath) || canonicalPath == homePath {
+            return true
+        }
+        // Also flag any ancestor of the user's home directory
+        if canonicalPath != "/" && homePath.hasPrefix(canonicalPath + "/") {
+            return true
+        }
+        return false
+    }
+
+    static func broadScopeWarningMessage(
+        for urls: [URL],
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> String? {
+        let broad = urls.filter { isBroadScopeFolder($0, homeDirectory: homeDirectory) }
+        guard !broad.isEmpty else { return nil }
+        let paths = broad.map { $0.standardizedFileURL.path }.joined(separator: "\n")
+        return "You selected a broad folder:\n\(paths)\n\nAuthorizing a root, system, or home directory allows Markdown previews and exports to read image files anywhere inside it. Prefer authorizing only a specific project or assets folder."
+    }
+
     func addFolder(initialDirectory: URL? = nil) {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
@@ -211,10 +252,22 @@ final class AppSettings: ObservableObject {
         panel.allowsMultipleSelection = true
         panel.directoryURL = initialDirectory
         panel.prompt = "Authorize"
-        panel.message = "Select a folder containing images referenced by your Markdown documents."
+        panel.message = "Select a folder containing images referenced by your Markdown documents. Avoid authorizing your entire Home or root folder."
 
         guard panel.runModal() == .OK else { return }
-        addAuthorizedFolders(panel.urls)
+
+        let selectedURLs = panel.urls
+        if let warning = Self.broadScopeWarningMessage(for: selectedURLs) {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = "Broad Folder Scope Selected"
+            alert.informativeText = warning
+            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: "Authorize Anyway")
+            guard alert.runModal() == .alertSecondButtonReturn else { return }
+        }
+
+        addAuthorizedFolders(selectedURLs)
     }
 
     func addAuthorizedFolders(_ urls: [URL]) {

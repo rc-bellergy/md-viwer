@@ -1,7 +1,22 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+enum MarkdownDocumentError: LocalizedError, Equatable {
+    case fileTooLarge(actualBytes: Int, maxBytes: Int)
+
+    var errorDescription: String? {
+        switch self {
+        case .fileTooLarge(let actualBytes, let maxBytes):
+            let actualStr = ByteCountFormatter.string(fromByteCount: Int64(actualBytes), countStyle: .file)
+            let maxStr = ByteCountFormatter.string(fromByteCount: Int64(maxBytes), countStyle: .file)
+            return "File is too large to open (\(actualStr); maximum supported size is \(maxStr))."
+        }
+    }
+}
+
 struct MarkdownDocument: FileDocument {
+    static let maxFileSizeBytes = 32 * 1024 * 1024
+
     static var readableContentTypes: [UTType] {
         [.markdownText, .plainText]
     }
@@ -44,14 +59,17 @@ struct MarkdownDocument: FileDocument {
         FileWrapper(regularFileWithContents: Data(text.utf8))
     }
 
-    static func decode(data: Data) throws -> String {
+    static func decode(data: Data, maxBytes: Int = maxFileSizeBytes) throws -> String {
+        guard data.count <= maxBytes else {
+            throw MarkdownDocumentError.fileTooLarge(actualBytes: data.count, maxBytes: maxBytes)
+        }
         guard let decoded = String(data: data, encoding: .utf8) else {
             throw CocoaError(.fileReadCorruptFile)
         }
         return decoded
     }
 
-    static func loadData(from url: URL) throws -> Data {
+    static func loadData(from url: URL, maxBytes: Int = maxFileSizeBytes) throws -> Data {
         let didStartAccessing = url.startAccessingSecurityScopedResource()
         defer {
             if didStartAccessing {
@@ -64,7 +82,16 @@ struct MarkdownDocument: FileDocument {
         let coordinator = NSFileCoordinator(filePresenter: nil)
         coordinator.coordinate(readingItemAt: url, options: [], error: &coordinatorError) { coordinatedURL in
             readResult = Result {
-                try Data(contentsOf: coordinatedURL)
+                if let values = try? coordinatedURL.resourceValues(forKeys: [.fileSizeKey]),
+                   let fileSize = values.fileSize,
+                   fileSize > maxBytes {
+                    throw MarkdownDocumentError.fileTooLarge(actualBytes: fileSize, maxBytes: maxBytes)
+                }
+                let data = try Data(contentsOf: coordinatedURL)
+                if data.count > maxBytes {
+                    throw MarkdownDocumentError.fileTooLarge(actualBytes: data.count, maxBytes: maxBytes)
+                }
+                return data
             }
         }
 
@@ -77,8 +104,8 @@ struct MarkdownDocument: FileDocument {
         return try readResult.get()
     }
 
-    static func loadText(from url: URL) throws -> String {
-        try decode(data: loadData(from: url))
+    static func loadText(from url: URL, maxBytes: Int = maxFileSizeBytes) throws -> String {
+        try decode(data: loadData(from: url, maxBytes: maxBytes), maxBytes: maxBytes)
     }
 
     static func saveData(_ data: Data, to url: URL) throws {

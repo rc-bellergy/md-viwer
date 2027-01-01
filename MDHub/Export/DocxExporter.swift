@@ -4,14 +4,13 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum DocxExporter {
-    static func exportMarkdown(
+    static func buildDocxData(
         _ markdown: String,
         documentURL: URL?,
         authorizedFolders: [URL],
         templateURL: URL?,
-        breaks: Bool,
-        savingTo targetURL: URL
-    ) throws {
+        breaks: Bool
+    ) throws -> Data {
         let blocks = try MarkdownASTParser.parse(markdown, breaks: breaks)
 
         let inspectedTemplate: InspectedDocxTemplate?
@@ -28,7 +27,43 @@ enum DocxExporter {
             documentDirectory: documentURL?.deletingLastPathComponent(),
             authorizedFolders: authorizedFolders
         )
-        try outputArchive.write(to: targetURL)
+        return try outputArchive.encode()
+    }
+
+    static func exportMarkdown(
+        _ markdown: String,
+        documentURL: URL?,
+        authorizedFolders: [URL],
+        templateURL: URL?,
+        breaks: Bool,
+        savingTo targetURL: URL
+    ) throws {
+        let data = try buildDocxData(
+            markdown,
+            documentURL: documentURL,
+            authorizedFolders: authorizedFolders,
+            templateURL: templateURL,
+            breaks: breaks
+        )
+        try data.write(to: targetURL, options: .atomic)
+    }
+
+    static func buildDocxDataOffMainThread(
+        _ markdown: String,
+        documentURL: URL?,
+        authorizedFolders: [URL],
+        templateURL: URL?,
+        breaks: Bool
+    ) async throws -> Data {
+        try await Task.detached(priority: .userInitiated) {
+            try buildDocxData(
+                markdown,
+                documentURL: documentURL,
+                authorizedFolders: authorizedFolders,
+                templateURL: templateURL,
+                breaks: breaks
+            )
+        }.value
     }
 
     @MainActor
@@ -83,16 +118,23 @@ enum DocxExporter {
 
         settings.selectedDocxTemplateID = selectionState.selectedTemplateID
         let selectedTemplateURL = templateManager.template(withID: selectionState.selectedTemplateID)?.fileURL
+        let authorizedFolders = settings.effectiveAuthorizedFolders(including: workspaceRootURL)
+        let breaks = settings.singleNewlineBreaks
 
         do {
-            try exportMarkdown(
+            let docxData = try await buildDocxDataOffMainThread(
                 markdown,
                 documentURL: documentURL,
-                authorizedFolders: settings.effectiveAuthorizedFolders(including: workspaceRootURL),
+                authorizedFolders: authorizedFolders,
                 templateURL: selectedTemplateURL,
-                breaks: settings.singleNewlineBreaks,
-                savingTo: targetURL
+                breaks: breaks
             )
+            if let canProceedBeforeWrite, !canProceedBeforeWrite() {
+                return
+            }
+            try await Task.detached(priority: .userInitiated) {
+                try docxData.write(to: targetURL, options: .atomic)
+            }.value
         } catch {
             await presentExportFailureAlert(on: window, targetURL: targetURL, error: error)
         }
