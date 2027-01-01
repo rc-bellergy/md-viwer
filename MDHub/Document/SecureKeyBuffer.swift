@@ -94,12 +94,33 @@ final class UnlockedKeyStore {
     }
 
     func migrate(from oldURL: URL, to newURL: URL) {
+        let oldStandard = oldURL.standardizedFileURL
         let oldKey = normalizedKey(for: oldURL)
         let newKey = normalizedKey(for: newURL)
-        guard oldKey != newKey else {
-            return
+
+        let sourceKey: URL?
+        if oldKey != newKey, sessions[oldKey] != nil {
+            sourceKey = oldKey
+        } else if oldKey != newKey, sessions[oldStandard] != nil {
+            sourceKey = oldStandard
+        } else if oldKey == newKey, sessions[newKey] == nil {
+            // On case-insensitive APFS, resolvingSymlinksInPath() returns the new case for both
+            // URLs after rename(2), while sessions still holds the pre-rename case key.
+            if sessions[oldStandard] != nil {
+                sourceKey = oldStandard
+            } else {
+                sourceKey = sessions.keys.first {
+                    $0.path.caseInsensitiveCompare(oldStandard.path) == .orderedSame
+                        || $0.path.caseInsensitiveCompare(newKey.path) == .orderedSame
+                }
+            }
+        } else {
+            sourceKey = nil
         }
-        guard let session = sessions.removeValue(forKey: oldKey) else {
+
+        guard let resolvedSourceKey = sourceKey,
+              resolvedSourceKey != newKey,
+              let session = sessions.removeValue(forKey: resolvedSourceKey) else {
             return
         }
         if let existing = sessions[newKey], existing.keyBuffer !== session.keyBuffer {

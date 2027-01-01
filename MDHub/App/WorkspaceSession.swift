@@ -216,6 +216,10 @@ final class WorkspaceSession: ObservableObject {
     func closeFolder() {
         stopActiveRootSecurityScope()
         folderTree.setRootFolder(nil)
+        if documentState == .emptyWorkspace {
+            startNewUntitledPlainNote()
+            return
+        }
         stateRevision &+= 1
         userDidInteract()
     }
@@ -320,7 +324,18 @@ final class WorkspaceSession: ObservableObject {
             if isDirty {
                 if activeFileURL == nil {
                     if let resolveUnsavedUntitled {
+                        let startLockGeneration = lockGeneration
+                        let startStateRevision = stateRevision
                         let decision = await resolveUnsavedUntitled()
+                        if case .cancel = decision {
+                            return targetKind
+                        }
+                        guard lockGeneration == startLockGeneration,
+                              stateRevision == startStateRevision,
+                              documentState == .editingPlaintext,
+                              activeFileURL == nil else {
+                            throw WorkspaceSessionError.staleCryptoOperation
+                        }
                         switch decision {
                         case .cancel:
                             return targetKind
@@ -741,7 +756,12 @@ final class WorkspaceSession: ObservableObject {
         trackedEncryptedURLs.removeAll()
     }
 
-    func createNewEncryptedNote(at targetURL: URL, password: String, initialText: String = "") async throws {
+    func createNewEncryptedNote(
+        at targetURL: URL,
+        password: String,
+        initialText: String = "",
+        resolveUnsavedUntitled: (() async -> UnsavedDecision)? = nil
+    ) async throws {
         let normalizedTarget = normalizedEncryptedURL(for: targetURL)
         guard !FileManager.default.fileExists(atPath: normalizedTarget.path) else {
             throw WorkspaceSessionError.targetFileAlreadyExists(normalizedTarget.lastPathComponent)
@@ -750,6 +770,44 @@ final class WorkspaceSession: ObservableObject {
             throw WorkspaceSessionError.cryptoOperationInProgress
         }
         defer { endCryptoOperation() }
+
+        // Save or resolve unsaved active edits before starting PBKDF2 or replacing the active buffer.
+        if activeFileURL != nil, isDirty {
+            switch documentState {
+            case .editingPlaintext, .editingEncrypted:
+                try saveActiveDocument()
+            case .emptyWorkspace, .lockedEncrypted:
+                break
+            }
+        } else if documentState == .editingPlaintext, activeFileURL == nil, isDirty {
+            guard let resolveUnsavedUntitled else {
+                throw WorkspaceSessionError.missingSaveDestination
+            }
+            let prePromptLockGeneration = lockGeneration
+            let prePromptStateRevision = stateRevision
+            let decision = await resolveUnsavedUntitled()
+            if case .cancel = decision {
+                return
+            }
+            guard lockGeneration == prePromptLockGeneration,
+                  stateRevision == prePromptStateRevision,
+                  documentState == .editingPlaintext,
+                  activeFileURL == nil else {
+                throw WorkspaceSessionError.staleCryptoOperation
+            }
+            switch decision {
+            case .cancel:
+                return
+            case .discard:
+                break
+            case .save(let destinationURL):
+                try saveActiveDocument(destinationURLIfUntitled: destinationURL)
+            }
+        }
+
+        guard !FileManager.default.fileExists(atPath: normalizedTarget.path) else {
+            throw WorkspaceSessionError.targetFileAlreadyExists(normalizedTarget.lastPathComponent)
+        }
 
         let startLockGeneration = lockGeneration
         let startStateRevision = stateRevision
@@ -1238,8 +1296,14 @@ final class WorkspaceSession: ObservableObject {
         let standardizedCandidate = standardized(candidate)
         let standardizedOld = standardized(oldBase)
         let standardizedNew = standardized(newBase)
+        let isCaseOnlyRename = standardizedOld.path.caseInsensitiveCompare(standardizedNew.path) == .orderedSame
+            && standardizedOld.path != standardizedNew.path
 
-        if let relative = Self.relativePathComponents(of: standardizedCandidate, inside: standardizedOld) {
+        if let relative = Self.relativePathComponents(
+            of: standardizedCandidate,
+            inside: standardizedOld,
+            caseInsensitive: isCaseOnlyRename
+        ) {
             return relative.reduce(standardizedNew) { partial, component in
                 partial.appendingPathComponent(component)
             }.standardizedFileURL
@@ -1247,7 +1311,11 @@ final class WorkspaceSession: ObservableObject {
 
         let canonicalCandidate = URL(fileURLWithPath: canonicalPath(for: standardizedCandidate), isDirectory: false)
         let canonicalOld = URL(fileURLWithPath: canonicalPath(for: standardizedOld), isDirectory: false)
-        if let relative = Self.relativePathComponents(of: canonicalCandidate, inside: canonicalOld) {
+        if let relative = Self.relativePathComponents(
+            of: canonicalCandidate,
+            inside: canonicalOld,
+            caseInsensitive: isCaseOnlyRename
+        ) {
             return relative.reduce(standardizedNew) { partial, component in
                 partial.appendingPathComponent(component)
             }.standardizedFileURL
@@ -1256,13 +1324,25 @@ final class WorkspaceSession: ObservableObject {
         return nil
     }
 
-    private static func relativePathComponents(of target: URL, inside ancestor: URL) -> [String]? {
+    private static func relativePathComponents(
+        of target: URL,
+        inside ancestor: URL,
+        caseInsensitive: Bool = false
+    ) -> [String]? {
         let targetComponents = target.standardizedFileURL.pathComponents
         let ancestorComponents = ancestor.standardizedFileURL.pathComponents
         guard targetComponents.count >= ancestorComponents.count else {
             return nil
         }
-        guard Array(targetComponents.prefix(ancestorComponents.count)) == ancestorComponents else {
+        let prefixMatches: Bool
+        if caseInsensitive {
+            prefixMatches = zip(targetComponents.prefix(ancestorComponents.count), ancestorComponents).allSatisfy {
+                $0.caseInsensitiveCompare($1) == .orderedSame
+            }
+        } else {
+            prefixMatches = Array(targetComponents.prefix(ancestorComponents.count)) == ancestorComponents
+        }
+        guard prefixMatches else {
             return nil
         }
         return Array(targetComponents.dropFirst(ancestorComponents.count))

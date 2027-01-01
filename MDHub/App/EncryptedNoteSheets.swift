@@ -188,6 +188,7 @@ enum EncryptionSheetRequest: Identifiable, Equatable {
 struct EncryptionModalSheetView: View {
     @ObservedObject var session: WorkspaceSession
     let request: EncryptionSheetRequest
+    var resolveUnsavedUntitled: (() async -> UnsavedDecision)? = nil
     var onDismiss: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
@@ -530,7 +531,11 @@ struct EncryptionModalSheetView: View {
             clearPasswords()
             Task { @MainActor in
                 do {
-                    try await session.createNewEncryptedNote(at: targetURL, password: submittedPassword)
+                    try await session.createNewEncryptedNote(
+                        at: targetURL,
+                        password: submittedPassword,
+                        resolveUnsavedUntitled: resolveUnsavedUntitled
+                    )
                     closeSheet()
                 } catch {
                     errorMessage = error.localizedDescription

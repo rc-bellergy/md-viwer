@@ -361,6 +361,38 @@ final class DocxExporterTests: XCTestCase {
         XCTAssertTrue(manager.availableTemplates.isEmpty)
     }
 
+    @MainActor
+    func testDocxExportResolvesWorkspaceRootImageViaEffectiveAuthorizedFolders() throws {
+        let suiteName = "DocxExporterWorkspaceRootTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = AppSettings(userDefaults: defaults)
+        XCTAssertTrue(settings.authorizedFolders.isEmpty)
+
+        let workspaceRoot = tempDirectory.appendingPathComponent("Workspace", isDirectory: true)
+        let notesSubdir = workspaceRoot.appendingPathComponent("notes", isDirectory: true)
+        try FileManager.default.createDirectory(at: notesSubdir, withIntermediateDirectories: true)
+
+        let rootImageURL = workspaceRoot.appendingPathComponent("diagram.png")
+        try makeTestPNG(width: 120, height: 80).write(to: rootImageURL)
+        let docURL = notesSubdir.appendingPathComponent("spec.md")
+        let outURL = tempDirectory.appendingPathComponent("workspace-image.docx")
+        let markdown = "![Diagram](\(rootImageURL.path))"
+
+        try DocxExporter.exportMarkdown(
+            markdown,
+            documentURL: docURL,
+            authorizedFolders: settings.effectiveAuthorizedFolders(including: workspaceRoot),
+            templateURL: nil,
+            breaks: true,
+            savingTo: outURL
+        )
+
+        let archive = try ZipArchive(contentsOf: outURL)
+        let mediaEntries = archive.orderedNames.filter { $0.hasPrefix("word/media/") }
+        XCTAssertEqual(mediaEntries.count, 1)
+    }
+
     // MARK: - Synthetic Master Template Helper
 
     private func makeSyntheticMasterTemplate(hasPlaceholder: Bool) -> ZipArchive {

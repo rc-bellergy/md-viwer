@@ -676,4 +676,145 @@ final class WorkspaceSessionTests: XCTestCase {
         XCTAssertEqual(session.keyStoreRevision, revisionBeforeIdleLock + 1)
         XCTAssertGreaterThan(changeCount, 0)
     }
+
+    func testCreateNewEncryptedNoteSavesDirtyDiskNoteAndResolvesDirtyUntitled() async throws {
+        let plainURL = tempRoot.appendingPathComponent("draft.md")
+        let firstSecretURL = tempRoot.appendingPathComponent("first.mdenc")
+        let secondSecretURL = tempRoot.appendingPathComponent("second.mdenc")
+        let savedUntitledURL = tempRoot.appendingPathComponent("saved-untitled.md")
+        try MarkdownDocument.saveText("original-draft", to: plainURL)
+
+        let session = WorkspaceSession(settings: settings, idleTimerScheduler: false)
+        try session.openSingleFile(plainURL)
+        session.updateEditorText("updated-draft-before-create-encrypted")
+        XCTAssertTrue(session.isDirty)
+
+        // 1. Dirty disk-backed active note must be saved before creating and switching to the new .mdenc.
+        try await session.createNewEncryptedNote(at: firstSecretURL, password: "pw-1", initialText: "secret-1")
+        XCTAssertEqual(try MarkdownDocument.loadText(from: plainURL), "updated-draft-before-create-encrypted")
+        XCTAssertEqual(session.activeFileURL, firstSecretURL.standardizedFileURL)
+        XCTAssertEqual(session.text, "secret-1")
+        XCTAssertFalse(session.isDirty)
+
+        // 2. Dirty untitled with nil resolver throws .missingSaveDestination without creating the file.
+        session.startNewUntitledPlainNote()
+        session.updateEditorText("untitled-unsaved")
+        do {
+            try await session.createNewEncryptedNote(at: secondSecretURL, password: "pw-2")
+            XCTFail("Expected missingSaveDestination")
+        } catch let error as WorkspaceSessionError {
+            XCTAssertEqual(error, .missingSaveDestination)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: secondSecretURL.path))
+        XCTAssertEqual(session.text, "untitled-unsaved")
+        XCTAssertTrue(session.isDirty)
+
+        // 3. .cancel aborts cleanly without error and preserves the dirty untitled buffer.
+        try await session.createNewEncryptedNote(at: secondSecretURL, password: "pw-2") {
+            .cancel
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: secondSecretURL.path))
+        XCTAssertNil(session.activeFileURL)
+        XCTAssertEqual(session.text, "untitled-unsaved")
+        XCTAssertTrue(session.isDirty)
+
+        // 4. .save(dest) writes the untitled note before creating the new encrypted note.
+        try await session.createNewEncryptedNote(at: secondSecretURL, password: "pw-2", initialText: "secret-2") {
+            .save(destinationURL: savedUntitledURL)
+        }
+        XCTAssertEqual(try MarkdownDocument.loadText(from: savedUntitledURL), "untitled-unsaved")
+        XCTAssertEqual(session.activeFileURL, secondSecretURL.standardizedFileURL)
+        XCTAssertEqual(session.text, "secret-2")
+        XCTAssertFalse(session.isDirty)
+    }
+
+    func testCaseOnlyRenameOfUnlockedEncryptedNoteAndParentFolderPreservesAndZeroizesKey() async throws {
+        let notesDir = tempRoot.appendingPathComponent("notes", isDirectory: true)
+        try FileManager.default.createDirectory(at: notesDir, withIntermediateDirectories: true)
+        let secretURL = notesDir.appendingPathComponent("secret.mdenc")
+
+        let session = WorkspaceSession(settings: settings, idleTimerScheduler: false)
+        session.openFolder(tempRoot)
+        try await session.createNewEncryptedNote(at: secretURL, password: "case-rename-password", initialText: "v1")
+        XCTAssertTrue(session.keyStore.isUnlocked(secretURL))
+
+        // 1. Case-only rename of the unlocked .mdenc file itself.
+        let renamedFileURL = try session.folderTree.renameItem(at: secretURL, to: "Secret.mdenc")
+        session.handleItemRenamed(from: secretURL, to: renamedFileURL)
+        XCTAssertEqual(renamedFileURL.lastPathComponent, "Secret.mdenc")
+        XCTAssertEqual(session.activeFileURL, renamedFileURL.standardizedFileURL)
+        XCTAssertEqual(session.documentState, .editingEncrypted(renamedFileURL.standardizedFileURL))
+        XCTAssertTrue(session.keyStore.isUnlocked(renamedFileURL))
+
+        session.updateEditorText("v2-after-file-case-rename")
+        try session.saveActiveDocument()
+        XCTAssertFalse(session.isDirty)
+
+        // 2. Case-only rename of the parent folder containing the unlocked .mdenc file.
+        let renamedFolderURL = try session.folderTree.renameItem(at: notesDir, to: "Notes")
+        session.handleItemRenamed(from: notesDir, to: renamedFolderURL)
+        let expectedURLInRenamedFolder = renamedFolderURL.appendingPathComponent("Secret.mdenc").standardizedFileURL
+        XCTAssertEqual(session.activeFileURL, expectedURLInRenamedFolder)
+        XCTAssertEqual(session.documentState, .editingEncrypted(expectedURLInRenamedFolder))
+        XCTAssertTrue(session.keyStore.isUnlocked(expectedURLInRenamedFolder))
+
+        session.updateEditorText("v3-after-folder-case-rename")
+        try session.saveActiveDocument()
+        XCTAssertFalse(session.isDirty)
+
+        let capturedKey = try XCTUnwrap(session.keyStore.session(for: expectedURLInRenamedFolder)?.keyBuffer)
+        XCTAssertFalse(capturedKey.isZeroized)
+
+        try session.lockActiveNote()
+        XCTAssertTrue(capturedKey.isZeroized)
+        XCTAssertFalse(session.keyStore.isUnlocked(expectedURLInRenamedFolder))
+        XCTAssertEqual(session.documentState, .lockedEncrypted(expectedURLInRenamedFolder))
+
+        let opened = try EncryptedNoteCodec.open(
+            armoredData: try MarkdownDocument.loadData(from: expectedURLInRenamedFolder),
+            password: "case-rename-password"
+        )
+        defer { opened.keyBuffer.zeroize() }
+        XCTAssertEqual(opened.plaintext, "v3-after-folder-case-rename")
+    }
+
+    func testCloseFolderFromEmptyWorkspaceTransitionsToCleanUntitledNote() {
+        let session = WorkspaceSession(settings: settings, idleTimerScheduler: false)
+        XCTAssertTrue(session.isCleanInitialUntitledSession)
+
+        session.openFolder(tempRoot)
+        XCTAssertEqual(session.documentState, .emptyWorkspace)
+        XCTAssertNil(session.activeFileURL)
+
+        session.closeFolder()
+        XCTAssertNil(session.rootFolderURL)
+        XCTAssertEqual(session.documentState, .editingPlaintext)
+        XCTAssertNil(session.activeFileURL)
+        XCTAssertEqual(session.text, "")
+        XCTAssertFalse(session.isDirty)
+    }
+
+    func testSelectFileInWorkspaceAbortsIfStateChangesDuringUnsavedUntitledPrompt() async throws {
+        let targetURL = tempRoot.appendingPathComponent("target.md")
+        try MarkdownDocument.saveText("# Target", to: targetURL)
+        let savedUntitledURL = tempRoot.appendingPathComponent("should-not-exist.md")
+
+        let session = WorkspaceSession(settings: settings, idleTimerScheduler: false)
+        session.startNewUntitledPlainNote()
+        session.updateEditorText("draft-before-concurrent-change")
+
+        do {
+            _ = try await session.selectFileInWorkspace(targetURL) {
+                session.updateEditorText("edited-concurrently")
+                return .save(destinationURL: savedUntitledURL)
+            }
+            XCTFail("Expected staleCryptoOperation when state changed during resolveUnsavedUntitled")
+        } catch let error as WorkspaceSessionError {
+            XCTAssertEqual(error, .staleCryptoOperation)
+        }
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: savedUntitledURL.path))
+        XCTAssertNil(session.activeFileURL)
+        XCTAssertEqual(session.text, "edited-concurrently")
+    }
 }

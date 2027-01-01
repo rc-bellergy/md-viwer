@@ -308,6 +308,70 @@ final class WorkspaceWindowManagerTests: XCTestCase {
         XCTAssertEqual(controller.session.documentState, .emptyWorkspace)
     }
 
+    func testMultiWindowTerminateDontSaveThenCancelPreservesFirstWindowDirtyEdits() async throws {
+        let secretURL1 = tempDir.appendingPathComponent("quit-secret-1.mdenc")
+        let secretURL2 = tempDir.appendingPathComponent("quit-secret-2.mdenc")
+
+        let sealed1 = try EncryptedNoteCodec.seal(plaintext: "Disk Original 1", password: "pw-1")
+        sealed1.keyBuffer.zeroize()
+        try MarkdownDocument.saveData(sealed1.armoredData, to: secretURL1)
+
+        let sealed2 = try EncryptedNoteCodec.seal(plaintext: "Disk Original 2", password: "pw-2")
+        sealed2.keyBuffer.zeroize()
+        try MarkdownDocument.saveData(sealed2.armoredData, to: secretURL2)
+
+        let controller1 = try XCTUnwrap(manager.openFile(secretURL1))
+        let controller2 = try XCTUnwrap(manager.openFile(secretURL2))
+
+        let unlocked1 = await controller1.session.unlockActiveNote(password: "pw-1")
+        let unlocked2 = await controller2.session.unlockActiveNote(password: "pw-2")
+        XCTAssertTrue(unlocked1)
+        XCTAssertTrue(unlocked2)
+
+        controller1.session.updateEditorText("Unsaved Edits 1")
+        controller2.session.updateEditorText("Unsaved Edits 2")
+
+        let window2Prompted = expectation(description: "Second window close prompt runs")
+        controller1.closeSaveDecisionHandler = { .dontSave }
+        controller2.closeSaveDecisionHandler = {
+            window2Prompted.fulfill()
+            return .cancel
+        }
+
+        let reply = manager.handleApplicationShouldTerminate(NSApp)
+        XCTAssertEqual(reply, .terminateLater)
+        await fulfillment(of: [window2Prompted], timeout: 2.0)
+        await waitForMainRunLoop()
+
+        // Window 1 must remain unlocked with its dirty edits completely intact.
+        XCTAssertEqual(controller1.session.documentState, .editingEncrypted(secretURL1.standardizedFileURL))
+        XCTAssertEqual(controller1.session.text, "Unsaved Edits 1")
+        XCTAssertTrue(controller1.session.isDirty)
+        XCTAssertTrue(controller1.session.keyStore.isUnlocked(secretURL1))
+
+        XCTAssertEqual(controller2.session.documentState, .editingEncrypted(secretURL2.standardizedFileURL))
+        XCTAssertEqual(controller2.session.text, "Unsaved Edits 2")
+        XCTAssertTrue(controller2.session.isDirty)
+        XCTAssertTrue(controller2.session.keyStore.isUnlocked(secretURL2))
+    }
+
+    func testBatchOpenURLsQueuesPendingDocxSelectionUntilHandlerAttaches() throws {
+        let workspaceDir = tempDir.appendingPathComponent("BatchOpenWorkspace", isDirectory: true)
+        try FileManager.default.createDirectory(at: workspaceDir, withIntermediateDirectories: true)
+        let docxURL = workspaceDir.appendingPathComponent("report.docx")
+        try Data([0x50, 0x4B, 0x03, 0x04]).write(to: docxURL)
+
+        let controller = manager.openFolder(workspaceDir)
+        // Simulate batch openURLs([folderURL, docxURL]) arriving before ContentView.onAppear wires the handler.
+        controller.onRequestSelectWorkspaceFile = nil
+        manager.openURLs([workspaceDir, docxURL])
+
+        XCTAssertEqual(canonicalPath(controller.session.rootFolderURL), canonicalPath(workspaceDir))
+        let pending = controller.consumePendingWorkspaceFileSelection()
+        XCTAssertEqual(canonicalPath(pending), canonicalPath(docxURL))
+        XCTAssertNil(controller.consumePendingWorkspaceFileSelection())
+    }
+
     private func canonicalPath(_ url: URL?) -> String? {
         url?.resolvingSymlinksInPath().standardizedFileURL.path
     }

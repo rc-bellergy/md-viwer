@@ -162,4 +162,12 @@ final class ConfidentialSanitizationTests: XCTestCase {
         XCTAssertEqual(textView.undoManager?.canUndo, false)
         XCTAssertEqual(textView.undoManager?.canRedo, false)
     }
+
+    @MainActor
+    func testPreviewControllerSanitizationRevisionIncrementsOnImmediateClear() {
+        let controller = PreviewController()
+        let initialRevision = controller.sanitizationRevision
+        controller.clearConfidentialContentImmediately()
+        XCTAssertEqual(controller.sanitizationRevision, initialRevision + 1)
+    }
 }

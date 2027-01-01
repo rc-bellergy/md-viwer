@@ -80,9 +80,11 @@ struct MarkdownPreviewView: NSViewRepresentable {
             enableLaTeX: settings.enableLaTeX,
             allowRemoteImages: settings.allowRemoteImages,
             latexConfig: settings.latexConfig,
+            documentURL: documentURL?.standardizedFileURL,
             documentDirectory: coordinator.documentDirectory,
             authorizedFolders: coordinator.authorizedFolders,
-            authorizationRevision: settings.authorizationRevision
+            authorizationRevision: settings.authorizationRevision,
+            sanitizationRevision: controller.sanitizationRevision
         )
 
         if force || coordinator.wasPaused || coordinator.lastRenderSignature != renderSignature {
@@ -116,9 +118,11 @@ struct MarkdownPreviewView: NSViewRepresentable {
         let enableLaTeX: Bool
         let allowRemoteImages: Bool
         let latexConfig: LaTeXConfig
+        let documentURL: URL?
         let documentDirectory: URL?
         let authorizedFolders: [URL]
         let authorizationRevision: Int
+        let sanitizationRevision: UInt64
     }
 }
 
