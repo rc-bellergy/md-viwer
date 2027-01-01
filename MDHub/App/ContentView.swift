@@ -258,10 +258,13 @@ struct ContentView: View {
             dismissedAuthBanner = false
         }
         .onChange(of: session.documentState) { _, newState in
-            if case .lockedEncrypted = newState {
+            switch newState {
+            case .lockedEncrypted, .emptyWorkspace:
                 showingInfoPopover = false
-            } else if newState == .emptyWorkspace {
-                showingInfoPopover = false
+                pendingExportAction = nil
+                showingReloadConfirmation = false
+            case .editingPlaintext, .editingEncrypted:
+                break
             }
         }
         .background(WindowTabbingAccessor(preference: settings.windowTabbingPreference))
@@ -579,6 +582,9 @@ struct ContentView: View {
             windowController.onRequestExportPDF = { triggerPDFExport() }
             windowController.onRequestExportDocx = { triggerDocxExport() }
             windowController.onRequestFind = { action in triggerFind(action) }
+            windowController.onRequestSelectWorkspaceFile = { fileURL in
+                handleSidebarFileSelection(fileURL)
+            }
             if let pending = windowController.consumePendingEncryptionSheet() {
                 encryptionSheetRequest = pending
             }
@@ -731,6 +737,7 @@ struct ContentView: View {
     }
 
     private func performPDFExport() {
+        guard EncryptedExportGuard.canExport(state: session.documentState) else { return }
         if viewMode == .editorOnly {
             previewController.scheduleRender(markdown: session.text, settings: settings)
         }
@@ -751,6 +758,7 @@ struct ContentView: View {
     }
 
     private func performDocxExport() {
+        guard EncryptedExportGuard.canExport(state: session.documentState) else { return }
         let suggestedName = session.activeFileURL?.deletingPathExtension().lastPathComponent ?? "Untitled"
         let targetWindow = windowController?.window ?? previewController.webView?.window ?? NSApp.keyWindow
         let markdownText = session.text

@@ -200,6 +200,114 @@ final class WorkspaceWindowManagerTests: XCTestCase {
         XCTAssertEqual(reopened2.plaintext, "Updated Secret 2")
     }
 
+    func testSingleFileDirtyEncryptedNoteDontSaveClosesWithoutOverwritingCiphertext() async throws {
+        let secretURL = tempDir.appendingPathComponent("single-secret.mdenc")
+        let sealed = try EncryptedNoteCodec.seal(plaintext: "Original Secret", password: "secret-password")
+        sealed.keyBuffer.zeroize()
+        try MarkdownDocument.saveData(sealed.armoredData, to: secretURL)
+
+        let controller = try XCTUnwrap(manager.openFile(secretURL))
+        let window = try XCTUnwrap(controller.window)
+
+        let unlocked = await controller.session.unlockActiveNote(password: "secret-password")
+        XCTAssertTrue(unlocked)
+
+        var sanitizerCalls = 0
+        controller.setEditorSanitizer {
+            sanitizerCalls += 1
+        }
+
+        controller.session.updateEditorText("Discarded Secret")
+        XCTAssertTrue(controller.session.isDirty)
+        controller.closeSaveDecisionHandler = { .dontSave }
+
+        let shouldCloseImmediately = controller.windowShouldClose(window)
+        XCTAssertFalse(shouldCloseImmediately)
+
+        for _ in 0..<40 where !manager.windowControllers.isEmpty {
+            await waitForMainRunLoop()
+        }
+
+        XCTAssertTrue(manager.windowControllers.isEmpty)
+        XCTAssertGreaterThanOrEqual(sanitizerCalls, 1)
+        guard case .lockedEncrypted(let lockedURL) = controller.session.documentState else {
+            return XCTFail("Expected .lockedEncrypted state after Don't Save close")
+        }
+        XCTAssertEqual(canonicalPath(lockedURL), canonicalPath(secretURL))
+        XCTAssertEqual(controller.session.text, "")
+        XCTAssertFalse(controller.session.isDirty)
+        XCTAssertFalse(controller.session.keyStore.isUnlocked(secretURL))
+
+        let reopened = try EncryptedNoteCodec.open(
+            armoredData: try MarkdownDocument.loadData(from: secretURL),
+            password: "secret-password"
+        )
+        defer { reopened.keyBuffer.zeroize() }
+        XCTAssertEqual(reopened.plaintext, "Original Secret")
+    }
+
+    func testFolderWorkspaceDirtyEncryptedNoteAutoSavesAndSanitizesOnClose() async throws {
+        let workspaceDir = tempDir.appendingPathComponent("CloseWorkspace", isDirectory: true)
+        try FileManager.default.createDirectory(at: workspaceDir, withIntermediateDirectories: true)
+
+        let secretURL = workspaceDir.appendingPathComponent("workspace-secret.mdenc")
+        let sealed = try EncryptedNoteCodec.seal(plaintext: "Workspace Original", password: "workspace-password")
+        sealed.keyBuffer.zeroize()
+        try MarkdownDocument.saveData(sealed.armoredData, to: secretURL)
+
+        let controller = manager.openFolder(workspaceDir)
+        let window = try XCTUnwrap(controller.window)
+
+        let opened = try XCTUnwrap(manager.openFile(secretURL))
+        XCTAssertTrue(opened === controller)
+
+        let unlocked = await controller.session.unlockActiveNote(password: "workspace-password")
+        XCTAssertTrue(unlocked)
+
+        var sanitizerCalls = 0
+        controller.setEditorSanitizer {
+            sanitizerCalls += 1
+        }
+
+        controller.session.updateEditorText("Saved Workspace Secret")
+        XCTAssertTrue(controller.session.isDirty)
+
+        XCTAssertTrue(controller.windowShouldClose(window))
+        XCTAssertGreaterThanOrEqual(sanitizerCalls, 1)
+        guard case .lockedEncrypted(let lockedURL) = controller.session.documentState else {
+            return XCTFail("Expected .lockedEncrypted state after workspace close")
+        }
+        XCTAssertEqual(canonicalPath(lockedURL), canonicalPath(secretURL))
+        XCTAssertEqual(controller.session.text, "")
+        XCTAssertFalse(controller.session.isDirty)
+        XCTAssertFalse(controller.session.keyStore.isUnlocked(secretURL))
+
+        let reopened = try EncryptedNoteCodec.open(
+            armoredData: try MarkdownDocument.loadData(from: secretURL),
+            password: "workspace-password"
+        )
+        defer { reopened.keyBuffer.zeroize() }
+        XCTAssertEqual(reopened.plaintext, "Saved Workspace Secret")
+    }
+
+    func testOpenFileRoutesImportableDocxInWorkspaceToWorkspaceSelectionHandler() throws {
+        let workspaceDir = tempDir.appendingPathComponent("ImportWorkspace", isDirectory: true)
+        try FileManager.default.createDirectory(at: workspaceDir, withIntermediateDirectories: true)
+        let docxURL = workspaceDir.appendingPathComponent("spec.docx")
+        try Data([0x50, 0x4B, 0x03, 0x04]).write(to: docxURL)
+
+        let controller = manager.openFolder(workspaceDir)
+        var routedURL: URL?
+        controller.onRequestSelectWorkspaceFile = { url in
+            routedURL = url
+        }
+
+        let result = manager.openFile(docxURL)
+        XCTAssertTrue(result === controller)
+        XCTAssertEqual(canonicalPath(routedURL), canonicalPath(docxURL))
+        XCTAssertEqual(controller.session.documentState, .emptyWorkspace)
+    }
+
     private func canonicalPath(_ url: URL?) -> String? {
         url?.resolvingSymlinksInPath().standardizedFileURL.path
     }

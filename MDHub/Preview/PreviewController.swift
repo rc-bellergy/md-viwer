@@ -50,7 +50,9 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
             activeRenderTask = nil
             lastContextMenuPoint = nil
             hasInitiatedShellLoad = false
-            isShellLoaded = false
+            if isShellLoaded {
+                isShellLoaded = false
+            }
             loadedShellURL = nil
         }
         self.webView = webView
@@ -67,7 +69,9 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
         guard let shellURL = resolvePreviewShellURL() else { return }
 
         hasInitiatedShellLoad = true
-        isShellLoaded = false
+        if isShellLoaded {
+            isShellLoaded = false
+        }
         loadedShellURL = shellURL
         webView.loadFileURL(shellURL, allowingReadAccessTo: shellURL.deletingLastPathComponent())
     }
@@ -167,7 +171,7 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
                       self.renderGeneration == clearGeneration else {
                     return
                 }
-                webView.evaluateJavaScript(Self.clearConfidentialDOMScript, completionHandler: nil)
+                _ = try? await webView.evaluateJavaScript(Self.clearConfidentialDOMScript)
             }
         }
     }
