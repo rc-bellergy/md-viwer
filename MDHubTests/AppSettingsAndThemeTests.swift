@@ -148,6 +148,10 @@ final class AppSettingsAndThemeTests: XCTestCase {
         XCTAssertEqual(AutoLockInterval.fiveMinutes.seconds, 300)
         XCTAssertEqual(AutoLockInterval.tenMinutes.seconds, 600)
         XCTAssertEqual(AutoLockInterval.thirtyMinutes.seconds, 1800)
+        XCTAssertEqual(AutoLockInterval.oneMinute.title, "After 1 Minute")
+        XCTAssertEqual(AutoLockInterval.fiveMinutes.title, "After 5 Minutes")
+        XCTAssertEqual(AutoLockInterval.tenMinutes.title, "After 10 Minutes")
+        XCTAssertEqual(AutoLockInterval.thirtyMinutes.title, "After 30 Minutes")
 
         settings.autoLockInterval = .oneMinute
         settings.lockOnFileSwitch = true
