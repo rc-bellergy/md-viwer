@@ -707,6 +707,40 @@ final class WorkspaceSession: ObservableObject {
         trackedEncryptedURLs.removeAll()
     }
 
+    func discardUnsavedChangesAndLockAll() {
+        lockGeneration &+= 1
+        stateRevision &+= 1
+
+        if case .editingEncrypted(let currentURL) = documentState {
+            onSanitizeEditorAndPreview?()
+            text = ""
+            isDirty = false
+            unlockErrorMessage = nil
+            externalDeletionAlertFileName = nil
+            documentState = .lockedEncrypted(currentURL)
+            activeFileURL = currentURL
+        } else if case .lockedEncrypted = documentState {
+            onSanitizeEditorAndPreview?()
+            text = ""
+            isDirty = false
+            unlockErrorMessage = nil
+        } else if documentState == .editingPlaintext {
+            if hasTrackedUnlockedKeys() {
+                onSanitizeEditorAndPreview?()
+            }
+            text = ""
+            isDirty = false
+            unlockErrorMessage = nil
+            externalDeletionAlertFileName = nil
+        } else if hasTrackedUnlockedKeys() {
+            onSanitizeEditorAndPreview?()
+        }
+
+        keyStore.lockAll()
+        keyStoreRevision &+= 1
+        trackedEncryptedURLs.removeAll()
+    }
+
     func createNewEncryptedNote(at targetURL: URL, password: String, initialText: String = "") async throws {
         let normalizedTarget = normalizedEncryptedURL(for: targetURL)
         guard !FileManager.default.fileExists(atPath: normalizedTarget.path) else {

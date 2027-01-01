@@ -112,6 +112,11 @@ struct MarkdownEditorView: NSViewRepresentable {
         forceHighlight: Bool
     ) {
         textView.isCollapsed = isCollapsed
+        textView.isEditable = !isCollapsed
+        textView.isSelectable = !isCollapsed
+        if isCollapsed, textView.window?.firstResponder === textView {
+            textView.window?.makeFirstResponder(nil)
+        }
         textView.onVisibleLineChange = onVisibleLineChange
         textView.highlightCurrentLine = settings.highlightCurrentLine
         textView.keyBindingPreset = settings.keyBindingPreset

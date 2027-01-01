@@ -14,6 +14,12 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     private var editorSanitizer: (() -> Void)?
     private var pendingEncryptionSheet: EncryptionSheetRequest?
 
+    enum CloseSaveDecision {
+        case save
+        case dontSave
+        case cancel
+    }
+
     var onRequestToggleSidebar: (() -> Void)?
     var onRequestReload: (() -> Void)?
     var onRequestEncryptionSheet: ((EncryptionSheetRequest) -> Void)?
@@ -22,6 +28,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     var onRequestExportPDF: (() -> Void)?
     var onRequestExportDocx: (() -> Void)?
     var onRequestFind: ((NSTextFinder.Action) -> Void)?
+    var onRequestSelectWorkspaceFile: ((URL) -> Void)?
+    var closeSaveDecisionHandler: (() async -> CloseSaveDecision)?
 
     init(session: WorkspaceSession, manager: WorkspaceWindowManager) {
         self.session = session
@@ -369,21 +377,35 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             return saveAutomaticallyIfDiskBackedInWorkspace()
         }
 
-        window.makeKeyAndOrderFront(nil)
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        let displayName = session.activeFileURL?.lastPathComponent ?? "Untitled"
-        alert.messageText = "Do you want to save the changes made to “\(displayName)”?"
-        alert.informativeText = "Your changes will be lost if you don't save them."
-        alert.addButton(withTitle: "Save")
-        alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: "Don't Save")
-        alert.buttons[1].keyEquivalent = "\u{1b}"
-        alert.buttons.last?.hasDestructiveAction = true
+        let decision: CloseSaveDecision
+        if let closeSaveDecisionHandler {
+            decision = await closeSaveDecisionHandler()
+        } else {
+            window.makeKeyAndOrderFront(nil)
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            let displayName = session.activeFileURL?.lastPathComponent ?? "Untitled"
+            alert.messageText = "Do you want to save the changes made to “\(displayName)”?"
+            alert.informativeText = "Your changes will be lost if you don't save them."
+            alert.addButton(withTitle: "Save")
+            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: "Don't Save")
+            alert.buttons[1].keyEquivalent = "\u{1b}"
+            alert.buttons.last?.hasDestructiveAction = true
 
-        let response = await alert.beginSheetModal(for: window)
-        switch response {
-        case .alertFirstButtonReturn:
+            let response = await alert.beginSheetModal(for: window)
+            switch response {
+            case .alertFirstButtonReturn:
+                decision = .save
+            case .alertThirdButtonReturn:
+                decision = .dontSave
+            default:
+                decision = .cancel
+            }
+        }
+
+        switch decision {
+        case .save:
             if session.activeFileURL != nil {
                 do {
                     try session.saveActiveDocument()
@@ -405,10 +427,11 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
                 return false
             }
 
-        case .alertThirdButtonReturn:
+        case .dontSave:
+            session.discardUnsavedChangesAndLockAll()
             return true
 
-        default:
+        case .cancel:
             return false
         }
     }
@@ -619,6 +642,7 @@ final class WorkspaceWindowManager: ObservableObject {
     private var settingsCancellable: AnyCancellable?
     private var systemObserverTokens: [NSObjectProtocol] = []
     private var distributedObserverTokens: [NSObjectProtocol] = []
+    private var appObserverTokens: [NSObjectProtocol] = []
     private var isTerminationPromptInProgress = false
 
     init(
@@ -647,6 +671,10 @@ final class WorkspaceWindowManager: ObservableObject {
         let distributedCenter = DistributedNotificationCenter.default()
         for token in distributedObserverTokens {
             distributedCenter.removeObserver(token)
+        }
+        let defaultCenter = NotificationCenter.default
+        for token in appObserverTokens {
+            defaultCenter.removeObserver(token)
         }
     }
 
@@ -743,6 +771,25 @@ final class WorkspaceWindowManager: ObservableObject {
             return Self.isURL(normalizedFile, equalOrInside: rootURL)
         }) {
             activateController(workspaceController)
+            let kind = UTType.workspaceFileKind(for: normalizedFile)
+            switch kind {
+            case .importableDocx, .importableXlsx:
+                workspaceController.onRequestSelectWorkspaceFile?(normalizedFile)
+                return workspaceController
+
+            case .other:
+                NSWorkspace.shared.open(normalizedFile)
+                return workspaceController
+
+            case .markdownOrText, .encryptedNote:
+                break
+            }
+
+            if workspaceController.session.isPerformingCryptoWork {
+                NSSound.beep()
+                return nil
+            }
+
             let hasDirtyUntitled = workspaceController.session.activeFileURL == nil
                 && workspaceController.session.isDirty
             if hasDirtyUntitled {
@@ -769,6 +816,15 @@ final class WorkspaceWindowManager: ObservableObject {
 
             do {
                 try workspaceController.session.openSingleFile(normalizedFile)
+                return workspaceController
+            } catch let cryptoError as EncryptedNoteError {
+                // Clear stale unlocked key and transition the note back to locked state if re-opening fails.
+                try? workspaceController.session.lockNote(at: normalizedFile)
+                try? workspaceController.session.openSingleFile(normalizedFile)
+                workspaceController.presentErrorAlert(
+                    title: "Unable to Decrypt Note",
+                    message: cryptoError.localizedDescription
+                )
                 return workspaceController
             } catch {
                 workspaceController.presentErrorAlert(
@@ -966,6 +1022,17 @@ final class WorkspaceWindowManager: ObservableObject {
             }
         }
         distributedObserverTokens.append(lockToken)
+
+        let terminateToken = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.lockAllWindowsImmediately()
+            }
+        }
+        appObserverTokens.append(terminateToken)
     }
 
     nonisolated private static func isDirectoryURL(_ url: URL) -> Bool {
