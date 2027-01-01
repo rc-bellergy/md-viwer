@@ -44,8 +44,6 @@ Import Office files into Markdown, keep sensitive notes encrypted inside MDHub, 
 ### Preferences & Security Controls
 Adjust fonts, editor behavior, themes, export templates, and auto-lock settings in **Settings (`⌘,`)**.
 
-![MDHub Preferences and Security settings](docs/images/preferences-security.png)
-
 ---
 
 ## Quick Start
