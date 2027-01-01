@@ -5,6 +5,7 @@ import WebKit
 struct MarkdownPreviewView: NSViewRepresentable {
     let markdown: String
     let documentURL: URL?
+    var workspaceRootURL: URL? = nil
     let isPaused: Bool
     @ObservedObject var settings: AppSettings
     @ObservedObject var controller: PreviewController
@@ -23,7 +24,7 @@ struct MarkdownPreviewView: NSViewRepresentable {
 
     func makeConfiguredWebView(coordinator: Coordinator) -> WKWebView {
         coordinator.documentDirectory = documentURL?.deletingLastPathComponent().standardizedFileURL
-        coordinator.authorizedFolders = settings.authorizedFolders
+        coordinator.authorizedFolders = settings.effectiveAuthorizedFolders(including: workspaceRootURL)
 
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
@@ -48,7 +49,7 @@ struct MarkdownPreviewView: NSViewRepresentable {
 
     func updateConfiguredWebView(_ webView: WKWebView, coordinator: Coordinator) {
         coordinator.documentDirectory = documentURL?.deletingLastPathComponent().standardizedFileURL
-        coordinator.authorizedFolders = settings.authorizedFolders
+        coordinator.authorizedFolders = settings.effectiveAuthorizedFolders(including: workspaceRootURL)
         syncControllerState(coordinator: coordinator, force: false)
     }
 

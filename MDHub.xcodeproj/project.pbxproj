@@ -68,6 +68,7 @@
 		F20000000000000000000019 /* SecureKeyBuffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000019 /* SecureKeyBuffer.swift */; };
 		F2000000000000000000001A /* EncryptedNoteCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000001A /* EncryptedNoteCodec.swift */; };
 		F2000000000000000000001B /* EncryptedNoteCodecTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000001B /* EncryptedNoteCodecTests.swift */; };
+		F2000000000000000000001C /* ConfidentialSanitizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000001C /* ConfidentialSanitizationTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -144,6 +145,7 @@
 		F10000000000000000000019 /* SecureKeyBuffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecureKeyBuffer.swift; sourceTree = "<group>"; };
 		F1000000000000000000001A /* EncryptedNoteCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncryptedNoteCodec.swift; sourceTree = "<group>"; };
 		F1000000000000000000001B /* EncryptedNoteCodecTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncryptedNoteCodecTests.swift; sourceTree = "<group>"; };
+		F1000000000000000000001C /* ConfidentialSanitizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfidentialSanitizationTests.swift; sourceTree = "<group>"; };
 		F6E5D4C3B2A10987654321FE /* AppSettingsAndThemeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettingsAndThemeTests.swift; sourceTree = "<group>"; };
 		FF1E9FC25C5BD43DEDAA2D39 /* MDHubApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MDHubApp.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -257,6 +259,7 @@
 				F10000000000000000000012 /* TOCHeadingExtractorTests.swift */,
 				F10000000000000000000018 /* DocxImporterTests.swift */,
 				F1000000000000000000001B /* EncryptedNoteCodecTests.swift */,
+				F1000000000000000000001C /* ConfidentialSanitizationTests.swift */,
 			);
 			path = MDHubTests;
 			sourceTree = "<group>";
@@ -507,6 +510,7 @@
 				F20000000000000000000012 /* TOCHeadingExtractorTests.swift in Sources */,
 				F20000000000000000000018 /* DocxImporterTests.swift in Sources */,
 				F2000000000000000000001B /* EncryptedNoteCodecTests.swift in Sources */,
+				F2000000000000000000001C /* ConfidentialSanitizationTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

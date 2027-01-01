@@ -96,6 +96,13 @@ final class InlineImageController: NSObject, NSLayoutManagerDelegate {
         currentMatches
     }
 
+    func clear() {
+        imageCache.removeAllObjects()
+        currentMatches.removeAll()
+        matchByLineLocation.removeAll()
+        matchByLineEnd.removeAll()
+    }
+
     static func hasUnresolvedLocalImages(
         in text: String,
         documentDirectory: URL?,
