@@ -101,6 +101,41 @@ final class HighlightingTextView: NSTextView {
         performFindPanelAction(sender)
     }
 
+    func resetConfidentialState() {
+        if enclosingScrollView?.isFindBarVisible == true {
+            let sender = NSMenuItem()
+            sender.tag = NSTextFinder.Action.hideFindInterface.rawValue
+            performFindPanelAction(sender)
+            if enclosingScrollView?.isFindBarVisible == true {
+                enclosingScrollView?.isFindBarVisible = false
+            }
+        }
+
+        let previousSuppress = suppressScrollNotifications
+        suppressScrollNotifications = true
+        defer { suppressScrollNotifications = previousSuppress }
+
+        if hasMarkedText() {
+            unmarkText()
+        }
+        didOpenFallbackUndoGroup = false
+        while fallbackUndoManager.groupingLevel > 0 {
+            fallbackUndoManager.endUndoGrouping()
+        }
+
+        string = ""
+        setSelectedRange(NSRange(location: 0, length: 0))
+        undoManager?.removeAllActions()
+        fallbackUndoManager.removeAllActions()
+        inlineImageController?.clear()
+
+        if let scrollView = enclosingScrollView {
+            scrollView.contentView.scroll(to: .zero)
+            scrollView.reflectScrolledClipView(scrollView.contentView)
+        }
+        needsDisplay = true
+    }
+
     func notifyVisibleLineChanged() {
         guard !suppressScrollNotifications,
               !isCollapsed,

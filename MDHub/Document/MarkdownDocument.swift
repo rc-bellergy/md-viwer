@@ -51,7 +51,7 @@ struct MarkdownDocument: FileDocument {
         return decoded
     }
 
-    static func loadText(from url: URL) throws -> String {
+    static func loadData(from url: URL) throws -> Data {
         let didStartAccessing = url.startAccessingSecurityScopedResource()
         defer {
             if didStartAccessing {
@@ -60,12 +60,11 @@ struct MarkdownDocument: FileDocument {
         }
 
         var coordinatorError: NSError?
-        var readResult: Result<String, Error>?
+        var readResult: Result<Data, Error>?
         let coordinator = NSFileCoordinator(filePresenter: nil)
         coordinator.coordinate(readingItemAt: url, options: [], error: &coordinatorError) { coordinatedURL in
             readResult = Result {
-                let data = try Data(contentsOf: coordinatedURL)
-                return try decode(data: data)
+                try Data(contentsOf: coordinatedURL)
             }
         }
 
@@ -76,5 +75,39 @@ struct MarkdownDocument: FileDocument {
             throw CocoaError(.fileReadUnknown)
         }
         return try readResult.get()
+    }
+
+    static func loadText(from url: URL) throws -> String {
+        try decode(data: loadData(from: url))
+    }
+
+    static func saveData(_ data: Data, to url: URL) throws {
+        let didStartAccessing = url.startAccessingSecurityScopedResource()
+        defer {
+            if didStartAccessing {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        var coordinatorError: NSError?
+        var writeResult: Result<Void, Error>?
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        coordinator.coordinate(writingItemAt: url, options: .forReplacing, error: &coordinatorError) { coordinatedURL in
+            writeResult = Result {
+                try data.write(to: coordinatedURL, options: .atomic)
+            }
+        }
+
+        if let coordinatorError {
+            throw coordinatorError
+        }
+        guard let writeResult else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        try writeResult.get()
+    }
+
+    static func saveText(_ text: String, to url: URL) throws {
+        try saveData(Data(text.utf8), to: url)
     }
 }
