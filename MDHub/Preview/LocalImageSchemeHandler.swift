@@ -3,9 +3,11 @@ import WebKit
 
 final class LocalImageSchemeHandler: NSObject, WKURLSchemeHandler {
     static let scheme = "mdhub-local"
+    static let maxImageFileSizeBytes = 32 * 1024 * 1024
 
     private let documentDirectoryProvider: () -> URL?
     private let authorizedFoldersProvider: () -> [URL]
+    private let maxImageFileSizeBytes: Int
     private let lock = NSLock()
     private var stoppedTaskIDs = Set<ObjectIdentifier>()
 
@@ -24,10 +26,12 @@ final class LocalImageSchemeHandler: NSObject, WKURLSchemeHandler {
 
     init(
         documentDirectoryProvider: @escaping () -> URL?,
-        authorizedFoldersProvider: @escaping () -> [URL]
+        authorizedFoldersProvider: @escaping () -> [URL],
+        maxImageFileSizeBytes: Int = LocalImageSchemeHandler.maxImageFileSizeBytes
     ) {
         self.documentDirectoryProvider = documentDirectoryProvider
         self.authorizedFoldersProvider = authorizedFoldersProvider
+        self.maxImageFileSizeBytes = maxImageFileSizeBytes
         super.init()
     }
 
@@ -86,8 +90,11 @@ final class LocalImageSchemeHandler: NSObject, WKURLSchemeHandler {
         if let requestURL,
            let fileURL = resolveURL(for: requestURL) {
             let canonicalFileURL = fileURL.resolvingSymlinksInPath()
+            let fileSize = (try? canonicalFileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
             if let mime = Self.supportedImageMIMEType(for: canonicalFileURL),
-               let data = try? Data(contentsOf: canonicalFileURL) {
+               (fileSize ?? 0) <= maxImageFileSizeBytes,
+               let data = try? Data(contentsOf: canonicalFileURL),
+               data.count <= maxImageFileSizeBytes {
                 deliverResponse(data: data, mimeType: mime, requestURL: requestURL, to: urlSchemeTask, taskID: taskID)
                 return
             }
@@ -129,7 +136,7 @@ final class LocalImageSchemeHandler: NSObject, WKURLSchemeHandler {
             "Content-Length": "\(data.count)",
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
-            "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:"
+            "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'"
         ]
         let response = HTTPURLResponse(
             url: requestURL,

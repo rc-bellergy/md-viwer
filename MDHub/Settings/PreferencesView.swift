@@ -186,17 +186,28 @@ private struct GeneralPreferencesTab: View {
                             List(selection: $selectedFolderID) {
                                 ForEach(settings.authorizedFolders, id: \.self) { folder in
                                     HStack(spacing: 6) {
-                                        Image(systemName: "folder")
-                                            .foregroundStyle(.secondary)
+                                        Image(systemName: AppSettings.isBroadScopeFolder(folder) ? "exclamationmark.triangle.fill" : "folder")
+                                            .foregroundStyle(AppSettings.isBroadScopeFolder(folder) ? .orange : .secondary)
                                         Text(folder.path)
                                             .lineLimit(1)
                                             .truncationMode(.middle)
                                     }
+                                    .help(
+                                        AppSettings.isBroadScopeFolder(folder)
+                                            ? "Broad folder scope: consider replacing with a specific project or assets subfolder."
+                                            : folder.path
+                                    )
                                     .tag(folder)
                                 }
                             }
                             .frame(height: 84)
                             .listStyle(.bordered)
+
+                            if settings.authorizedFolders.contains(where: { AppSettings.isBroadScopeFolder($0) }) {
+                                Text("Warning: One or more authorized folders grant broad access (such as Home or root). Consider replacing them with specific image subfolders.")
+                                    .font(.caption)
+                                    .foregroundStyle(.orange)
+                            }
                         }
 
                         HStack {

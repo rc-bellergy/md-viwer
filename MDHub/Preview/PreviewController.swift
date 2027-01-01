@@ -645,8 +645,16 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
     ) async -> (data: Data, suggestedFilename: String, fileExtension: String?)? {
         let scheme = url.scheme?.lowercased()
         if scheme == LocalImageSchemeHandler.scheme {
-            guard let fileURL = localImageSchemeHandler?.resolveURL(for: url),
-                  let data = try? Data(contentsOf: fileURL.resolvingSymlinksInPath()) else {
+            guard let fileURL = localImageSchemeHandler?.resolveURL(for: url) else {
+                return nil
+            }
+            let canonicalURL = fileURL.resolvingSymlinksInPath()
+            if let fileSize = (try? canonicalURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize,
+               fileSize > LocalImageSchemeHandler.maxImageFileSizeBytes {
+                return nil
+            }
+            guard let data = try? Data(contentsOf: canonicalURL),
+                  data.count <= LocalImageSchemeHandler.maxImageFileSizeBytes else {
                 return nil
             }
             let ext = fileURL.pathExtension.isEmpty ? nil : fileURL.pathExtension
@@ -655,6 +663,7 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
 
         if scheme == "data" {
             guard let parsed = Self.parseDataURL(url),
+                  parsed.data.count <= LocalImageSchemeHandler.maxImageFileSizeBytes,
                   let ext = Self.supportedImageExtension(forMIMEType: parsed.mimeType) else {
                 return nil
             }
@@ -662,14 +671,30 @@ final class PreviewController: NSObject, ObservableObject, WKNavigationDelegate,
             return (parsed.data, "\(base).\(ext)", ext)
         }
 
-        if scheme == "http" || scheme == "https" {
+        if scheme == "https" {
             let maxRemoteImageBytes = 32 * 1024 * 1024
-            guard let (data, response) = try? await URLSession.shared.data(from: url),
-                  data.count <= maxRemoteImageBytes else {
+            guard let (bytes, response) = try? await URLSession.shared.bytes(from: url) else {
                 return nil
             }
             if let httpResponse = response as? HTTPURLResponse,
                !(200..<300).contains(httpResponse.statusCode) {
+                return nil
+            }
+            if response.expectedContentLength > Int64(maxRemoteImageBytes) {
+                return nil
+            }
+            var data = Data()
+            if response.expectedContentLength > 0 {
+                data.reserveCapacity(min(Int(response.expectedContentLength), 256 * 1024))
+            }
+            do {
+                for try await byte in bytes {
+                    if data.count >= maxRemoteImageBytes {
+                        return nil
+                    }
+                    data.append(byte)
+                }
+            } catch {
                 return nil
             }
             let rawName = response.suggestedFilename ?? url.lastPathComponent

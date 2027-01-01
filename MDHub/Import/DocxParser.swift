@@ -878,24 +878,58 @@ enum DocxParser {
         }
     }
 
+    // MARK: - Media Security Limits (L3)
+
+    static let maxMediaCount = 200
+    static let maxSingleMediaBytes = 20 * 1024 * 1024
+    static let maxTotalMediaBytes = 100 * 1024 * 1024
+
+    /// Strict allowlist of safe raster image extensions permitted for DOCX media extraction.
+    /// Excludes active/scriptable formats (e.g. `.html`, `.svg`, `.command`, `.js`, `.bin`).
+    static func allowedMediaMIMEType(forExtension ext: String) -> String? {
+        switch ext.lowercased() {
+        case "png": return "image/png"
+        case "jpg", "jpeg": return "image/jpeg"
+        case "gif": return "image/gif"
+        case "webp": return "image/webp"
+        case "bmp": return "image/bmp"
+        case "tif", "tiff": return "image/tiff"
+        case "heic": return "image/heic"
+        case "heif": return "image/heif"
+        case "avif": return "image/avif"
+        default:
+            return nil
+        }
+    }
+
     // MARK: - Media Registry
 
     private struct MediaRegistry {
         var items: [String: DocxMediaItem] = [:]
         var orderedIDs: [String] = []
         var usedSuggestedNames: Set<String> = []
+        var totalBytes: Int = 0
 
-        mutating func register(archivePath: String, data: Data) -> DocxMediaItem {
+        mutating func register(archivePath: String, data: Data) -> DocxMediaItem? {
             if let existing = items[archivePath] {
                 return existing
             }
             let originalFileName = (archivePath as NSString).lastPathComponent
-            let rawExt = (originalFileName as NSString).pathExtension.lowercased()
-            let ext = rawExt.isEmpty ? "bin" : rawExt
+            let ext = (originalFileName as NSString).pathExtension.lowercased()
+            guard !ext.isEmpty,
+                  let mime = DocxParser.allowedMediaMIMEType(forExtension: ext) else {
+                return nil
+            }
+            guard !data.isEmpty,
+                  data.count <= DocxParser.maxSingleMediaBytes,
+                  orderedIDs.count < DocxParser.maxMediaCount,
+                  totalBytes + data.count <= DocxParser.maxTotalMediaBytes else {
+                return nil
+            }
+
             let stem = (originalFileName as NSString).deletingPathExtension
             let cleanStem = sanitizeMediaStem(stem.isEmpty ? "image" : stem)
             let suggestedName = uniqueSuggestedFileName(stem: cleanStem, ext: ext)
-            let mime = mimeType(for: ext)
 
             let item = DocxMediaItem(
                 id: archivePath,
@@ -907,6 +941,7 @@ enum DocxParser {
             )
             items[archivePath] = item
             orderedIDs.append(archivePath)
+            totalBytes += data.count
             return item
         }
 
@@ -925,21 +960,6 @@ enum DocxParser {
             let forbidden = CharacterSet(charactersIn: "/\\:?%*|\"<> ")
             let cleaned = raw.components(separatedBy: forbidden).filter { !$0.isEmpty }.joined(separator: "_")
             return cleaned.isEmpty ? "image" : cleaned
-        }
-
-        private func mimeType(for ext: String) -> String {
-            switch ext {
-            case "png": return "image/png"
-            case "jpg", "jpeg": return "image/jpeg"
-            case "gif": return "image/gif"
-            case "webp": return "image/webp"
-            case "svg": return "image/svg+xml"
-            case "bmp": return "image/bmp"
-            case "tif", "tiff": return "image/tiff"
-            case "heic": return "image/heic"
-            default:
-                return UTType(filenameExtension: ext)?.preferredMIMEType ?? "application/octet-stream"
-            }
         }
     }
 
@@ -1390,7 +1410,9 @@ enum DocxParser {
             return nil
         }
 
-        let item = context.mediaRegistry.register(archivePath: archivePath, data: mediaData)
+        guard let item = context.mediaRegistry.register(archivePath: archivePath, data: mediaData) else {
+            return nil
+        }
         let docPr = firstDescendant(named: "docPr", in: drawingEl)
         let altText = [
             docPr.flatMap { attributeValue(named: "descr", on: $0) },
@@ -1420,7 +1442,9 @@ enum DocxParser {
             return nil
         }
 
-        let item = context.mediaRegistry.register(archivePath: archivePath, data: mediaData)
+        guard let item = context.mediaRegistry.register(archivePath: archivePath, data: mediaData) else {
+            return nil
+        }
         let alt = attributeValue(named: "title", on: imageDataEl)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let altText = (alt?.isEmpty == false)

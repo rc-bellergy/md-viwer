@@ -17,6 +17,8 @@ enum DocxOOXMLBuilder {
     private static let numberingContentType = "application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"
     private static let docxMainContentType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"
     private static let dotxMainContentType = "application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml"
+    private static let docmMainContentType = "application/vnd.ms-word.document.macroEnabled.main+xml"
+    private static let dotmMainContentType = "application/vnd.ms-word.template.macroEnabledTemplate.main+xml"
 
     struct BuildContext {
         let styleMap: DocxStyleMap
@@ -99,7 +101,13 @@ enum DocxOOXMLBuilder {
         documentDirectory: URL?,
         authorizedFolders: [URL]
     ) throws -> ZipArchive {
-        var archive = template?.archive ?? makeBuiltInBaseArchive()
+        var archive: ZipArchive
+        if let template {
+            archive = template.archive
+            sanitizeTemplateArchive(&archive)
+        } else {
+            archive = makeBuiltInBaseArchive()
+        }
 
         // Inspect existing relationships & numbering IDs so we never collide with template assets
         let relsPath = "word/_rels/document.xml.rels"
@@ -1366,12 +1374,40 @@ enum DocxOOXMLBuilder {
             return doc.xmlData(options: [.nodePreserveAll])
         }
 
-        // Normalize .dotx main document content type to .docx
-        for child in root.children ?? [] {
+        // Normalize .dotx / .docm / .dotm main document content types to standard .docx
+        // and strip any leftover Override/Default entries for macro, ActiveX, or OLE parts.
+        let mainTypesToNormalize: Set<String> = [
+            dotxMainContentType.lowercased(),
+            docmMainContentType.lowercased(),
+            dotmMainContentType.lowercased()
+        ]
+        var indicesToRemove: [Int] = []
+        for (index, child) in (root.children ?? []).enumerated() {
             guard let el = child as? XMLElement else { continue }
-            if el.attribute(forName: "ContentType")?.stringValue == dotxMainContentType {
+            let local = el.localName ?? el.name ?? ""
+            let contentType = el.attribute(forName: "ContentType")?.stringValue ?? ""
+            let lowerCT = contentType.lowercased()
+
+            if mainTypesToNormalize.contains(lowerCT) {
                 el.attribute(forName: "ContentType")?.stringValue = docxMainContentType
+                continue
             }
+
+            if isDangerousContentType(lowerCT) {
+                indicesToRemove.append(index)
+                continue
+            }
+
+            if local == "Override",
+               let partName = el.attribute(forName: "PartName")?.stringValue {
+                let normalizedPart = partName.hasPrefix("/") ? String(partName.dropFirst()) : partName
+                if isDangerousTemplateEntryPath(normalizedPart) {
+                    indicesToRemove.append(index)
+                }
+            }
+        }
+        for index in indicesToRemove.reversed() {
+            root.removeChild(at: index)
         }
 
         let existingDefaults = Set((root.children ?? []).compactMap { node -> String? in
@@ -1544,6 +1580,167 @@ enum DocxOOXMLBuilder {
           </w:style>
         </w:styles>
         """
+    }
+
+    // MARK: - Template Security Sanitization (L1)
+
+    /// Removes active or risky template parts (VBA macros, ActiveX controls, OLE embeddings,
+    /// attached templates, customUI, and non-hyperlink external relationships) before export.
+    static func sanitizeTemplateArchive(_ archive: inout ZipArchive) {
+        let dangerousEntries = archive.orderedNames.filter { isDangerousTemplateEntryPath($0) }
+        let removedLowerPaths = Set(dangerousEntries.map { $0.lowercased() })
+        for entryName in dangerousEntries {
+            archive.removeEntry(named: entryName)
+        }
+
+        // Strip <w:attachedTemplate> and <w:subDoc> from word/settings.xml
+        if let settingsData = archive.data(for: "word/settings.xml"),
+           let cleanedSettings = sanitizeSettingsXML(settingsData) {
+            archive.setData(cleanedSettings, for: "word/settings.xml", compress: true)
+        }
+
+        // Sanitize all .rels files across the package
+        let relsEntries = archive.orderedNames.filter { $0.lowercased().hasSuffix(".rels") }
+        for relsPath in relsEntries {
+            guard let relsData = archive.data(for: relsPath),
+                  let cleanedRels = sanitizeRelationshipsXML(
+                      relsData,
+                      relsPath: relsPath,
+                      removedLowerPaths: removedLowerPaths
+                  ) else {
+                continue
+            }
+            archive.setData(cleanedRels, for: relsPath, compress: true)
+        }
+    }
+
+    private static func isDangerousTemplateEntryPath(_ path: String) -> Bool {
+        let normalized = path
+            .replacingOccurrences(of: "\\", with: "/")
+            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            .lowercased()
+        if normalized.hasPrefix("word/activex/")
+            || normalized.hasPrefix("word/embeddings/")
+            || normalized.hasPrefix("customui/") {
+            return true
+        }
+        let fileName = (normalized as NSString).lastPathComponent
+        if fileName.hasPrefix("vbaproject") || fileName.hasPrefix("vbadata") {
+            return true
+        }
+        return false
+    }
+
+    private static func isDangerousContentType(_ lowerContentType: String) -> Bool {
+        lowerContentType.contains("vbaproject")
+            || lowerContentType.contains("vbadata")
+            || lowerContentType.contains("activex")
+            || lowerContentType.contains("oleobject")
+            || lowerContentType.contains("macroenabled")
+    }
+
+    private static func isDangerousRelationshipType(_ lowerRelType: String) -> Bool {
+        lowerRelType.contains("vbaproject")
+            || lowerRelType.contains("vbadata")
+            || lowerRelType.contains("attachedtemplate")
+            || lowerRelType.contains("activex")
+            || lowerRelType.hasSuffix("/control")
+            || lowerRelType.contains("oleobject")
+            || lowerRelType.hasSuffix("/package")
+            || lowerRelType.hasSuffix("/subdocument")
+            || lowerRelType.hasSuffix("/frame")
+            || lowerRelType.contains("customui")
+    }
+
+    private static func sanitizeSettingsXML(_ data: Data) -> Data? {
+        guard let doc = try? XMLDocument(data: data, options: [.nodePreserveAll]),
+              let root = doc.rootElement() else {
+            return nil
+        }
+        var didModify = false
+        for (index, child) in (root.children ?? []).enumerated().reversed() {
+            guard let el = child as? XMLElement else { continue }
+            let local = (el.localName ?? el.name ?? "").lowercased()
+            if local == "attachedtemplate" || local == "subdoc" {
+                root.removeChild(at: index)
+                didModify = true
+            }
+        }
+        return didModify ? doc.xmlData(options: [.nodePreserveAll]) : nil
+    }
+
+    private static func sanitizeRelationshipsXML(
+        _ data: Data,
+        relsPath: String,
+        removedLowerPaths: Set<String>
+    ) -> Data? {
+        guard let doc = try? XMLDocument(data: data, options: [.nodePreserveAll]),
+              let root = doc.rootElement() else {
+            return nil
+        }
+
+        let ownerBaseDir = ownerDirectoryForRelsPath(relsPath)
+        var didModify = false
+
+        for (index, child) in (root.children ?? []).enumerated().reversed() {
+            guard let el = child as? XMLElement,
+                  (el.localName ?? el.name ?? "").lowercased() == "relationship" else {
+                continue
+            }
+
+            let relType = (el.attribute(forName: "Type")?.stringValue ?? "").lowercased()
+            let target = el.attribute(forName: "Target")?.stringValue ?? ""
+            let targetMode = (el.attribute(forName: "TargetMode")?.stringValue ?? "").lowercased()
+
+            var shouldRemove = isDangerousRelationshipType(relType)
+
+            if !shouldRemove && targetMode == "external" {
+                let isSafeHyperlink = relType.hasSuffix("/hyperlink") && isExternalHyperlink(target)
+                if !isSafeHyperlink {
+                    shouldRemove = true
+                }
+            }
+
+            if !shouldRemove && targetMode != "external" {
+                let resolvedTarget = resolveRelationshipTarget(target, baseDir: ownerBaseDir).lowercased()
+                if removedLowerPaths.contains(resolvedTarget) || isDangerousTemplateEntryPath(resolvedTarget) {
+                    shouldRemove = true
+                }
+            }
+
+            if shouldRemove {
+                root.removeChild(at: index)
+                didModify = true
+            }
+        }
+
+        return didModify ? doc.xmlData(options: [.nodePreserveAll]) : nil
+    }
+
+    private static func ownerDirectoryForRelsPath(_ relsPath: String) -> String {
+        let normalized = relsPath.replacingOccurrences(of: "\\", with: "/")
+        guard let range = normalized.range(of: "_rels/", options: .caseInsensitive) else {
+            return ""
+        }
+        return String(normalized[..<range.lowerBound])
+    }
+
+    private static func resolveRelationshipTarget(_ target: String, baseDir: String) -> String {
+        let cleaned = target.replacingOccurrences(of: "\\", with: "/")
+        let rawPath = cleaned.hasPrefix("/") ? String(cleaned.dropFirst()) : (baseDir + cleaned)
+        var components: [String] = []
+        for segment in rawPath.split(separator: "/") {
+            if segment == "." || segment.isEmpty {
+                continue
+            } else if segment == ".." {
+                if !components.isEmpty {
+                    components.removeLast()
+                }
+            } else {
+                components.append(String(segment))
+            }
+        }
+        return components.joined(separator: "/")
     }
 
     // MARK: - Helpers

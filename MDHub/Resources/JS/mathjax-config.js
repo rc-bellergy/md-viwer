@@ -1,5 +1,6 @@
 window.MathJax = {
     tex: {
+        packages: { '[-]': ['html', 'require', 'autoload'] },
         inlineMath: [['\\(', '\\)']],
         displayMath: [['\\[', '\\]']],
         processEscapes: false,

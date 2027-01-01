@@ -149,6 +149,28 @@ enum DocxTemplateInspector {
         return try inspect(archive: archive).summary
     }
 
+    /// Detects whether an OOXML archive contains VBA macro parts or macro-enabled content types.
+    static func containsMacroParts(in archive: ZipArchive) -> Bool {
+        for name in archive.orderedNames {
+            let lower = name.lowercased()
+            let fileName = (lower as NSString).lastPathComponent
+            if fileName.hasPrefix("vbaproject") || fileName.hasPrefix("vbadata") {
+                return true
+            }
+        }
+
+        if let contentTypesData = archive.data(for: "[Content_Types].xml"),
+           let contentTypesXML = String(data: contentTypesData, encoding: .utf8)?.lowercased() {
+            if contentTypesXML.contains("macroenabled")
+                || contentTypesXML.contains("vbaproject")
+                || contentTypesXML.contains("vbadata") {
+                return true
+            }
+        }
+
+        return false
+    }
+
     // MARK: - Styles Parsing
 
     private static func parseStyles(from stylesData: Data?) -> (DocxStyleMap, Int) {

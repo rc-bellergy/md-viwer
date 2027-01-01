@@ -297,4 +297,27 @@ final class InlineImageControllerTests: XCTestCase {
         XCTAssertTrue(InlineImageController.hasUnresolvedLocalImages(in: md, documentDirectory: nil, authorizedFolders: [assetsDir]))
         XCTAssertFalse(InlineImageController.hasUnresolvedLocalImages(in: "![ok](assets/shot.png)", documentDirectory: nil, authorizedFolders: [assetsDir]))
     }
+
+    func testInlineImageControllerBlocksNonImageFilesAndOversizedImages() throws {
+        let docDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: docDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: docDir) }
+
+        try Data("secret text".utf8).write(to: docDir.appendingPathComponent("secret.txt"))
+        let pngURL = docDir.appendingPathComponent("pic.png")
+        try createTinyPNG(at: pngURL)
+
+        let md = "![notimg](secret.txt)\n![pic](pic.png)"
+        let controller = InlineImageController()
+        controller.maxImageFileSizeBytes = 16 // smaller than tiny PNG
+        controller.update(text: md, documentDirectory: docDir, authorizedFolders: [docDir], mode: .showInEditor)
+
+        let matches = controller.matches()
+        XCTAssertEqual(matches.count, 2)
+        // Non-image file is never resolved
+        XCTAssertNil(matches[0].resolvedURL)
+        // Valid PNG resolves, but oversized image is skipped when computing layout height
+        XCTAssertNotNil(matches[1].resolvedURL)
+        XCTAssertEqual(controller.extraHeight(forLineRange: matches[1].lineRange, containerWidth: 500), 0)
+    }
 }

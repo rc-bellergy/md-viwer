@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import WebKit
 import XCTest
 @testable import MDHub
@@ -969,6 +970,18 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
         let csp = httpResponse.value(forHTTPHeaderField: "Content-Security-Policy") ?? ""
         XCTAssertTrue(csp.contains("sandbox"))
         XCTAssertTrue(csp.contains("default-src 'none'"))
+        XCTAssertTrue(csp.contains("frame-ancestors 'none'"))
+
+        // L4: Oversized image files fall back to the unavailable placeholder instead of reading unbounded bytes
+        let tinyCapHandler = LocalImageSchemeHandler(
+            documentDirectoryProvider: { docDir },
+            authorizedFoldersProvider: { [docDir] },
+            maxImageFileSizeBytes: 2
+        )
+        let oversizedTask = MockURLSchemeTask(url: URL(string: "mdhub-local://doc?path=ok.png")!)
+        tinyCapHandler.webView(webView, start: oversizedTask)
+        let oversizedBody = String(data: oversizedTask.receivedData, encoding: .utf8) ?? ""
+        XCTAssertTrue(oversizedBody.contains("Image unavailable"))
     }
 
     @MainActor
@@ -1193,5 +1206,101 @@ final class PreviewBridgeAndSchemeTests: XCTestCase {
         XCTAssertEqual(byAlt["HTTP MD"]?["blocked"] as? String, "true")
         XCTAssertTrue(byAlt["Raw HTTP"]?["src"] is NSNull)
         XCTAssertEqual(byAlt["Raw HTTP"]?["blocked"] as? String, "true")
+    }
+
+    @MainActor
+    func testMathJaxDisablesHTMLAndRequirePackagesWhileRenderingStandardLaTeX() async throws {
+        let suiteName = "PreviewMathJaxHardeningTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = AppSettings(userDefaults: defaults)
+        settings.enableLaTeX = true
+
+        let controller = PreviewController()
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: config)
+        controller.attach(webView: webView)
+        controller.loadShellIfNeeded()
+
+        let loadedExpectation = XCTestExpectation(description: "Preview shell loads for MathJax test")
+        let pollTask = Task {
+            for _ in 0..<100 {
+                if controller.isShellLoaded {
+                    loadedExpectation.fulfill()
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+        }
+        await fulfillment(of: [loadedExpectation], timeout: 6.0)
+        pollTask.cancel()
+
+        let markdown = """
+        Regular math: $x^2 + \\frac{1}{2}$
+
+        Blocked HTML macros: $\\href{javascript:alert(1)}{click}$ and $\\style{color:red}{styled}$ and $\\class{evil}{cls}$ and $\\require{html}$
+        """
+        controller.scheduleRender(markdown: markdown, settings: settings)
+        await controller.flushRender()
+
+        let checkScript = """
+        return {
+            mjxCount: document.querySelectorAll('#content mjx-container').length,
+            hrefAnchorsInMath: document.querySelectorAll('#content mjx-container a, #content mjx-container [href], #content mjx-container [xlink\\\\:href]').length,
+            evilClassCount: document.querySelectorAll('#content mjx-container .evil').length,
+            redStyleCount: Array.from(document.querySelectorAll('#content mjx-container [style]')).filter(el => (el.getAttribute('style') || '').includes('color:red')).length
+        };
+        """
+        let rawResult = try await webView.callAsyncJavaScript(
+            checkScript,
+            arguments: [:],
+            in: nil,
+            contentWorld: .page
+        ) as? [String: Any]
+        let result = try XCTUnwrap(rawResult)
+
+        XCTAssertGreaterThanOrEqual(result["mjxCount"] as? Int ?? 0, 1)
+        XCTAssertEqual(result["hrefAnchorsInMath"] as? Int, 0)
+        XCTAssertEqual(result["evilClassCount"] as? Int, 0)
+        XCTAssertEqual(result["redStyleCount"] as? Int, 0)
+    }
+
+    func testBundledVendorJSManifestMatchesSHA256Checksums() throws {
+        struct VendorManifest: Decodable {
+            struct Library: Decodable {
+                let name: String
+                let version: String
+                let file: String
+                let sha256: String
+            }
+            let schemaVersion: Int
+            let libraries: [Library]
+        }
+
+        let bundle = Bundle(for: AppSettings.self)
+        let manifestURL = try XCTUnwrap(
+            bundle.url(forResource: "vendor-manifest", withExtension: "json", subdirectory: "JS")
+                ?? bundle.url(forResource: "vendor-manifest", withExtension: "json")
+        )
+        let manifestData = try Data(contentsOf: manifestURL)
+        let manifest = try JSONDecoder().decode(VendorManifest.self, from: manifestData)
+
+        XCTAssertEqual(manifest.schemaVersion, 1)
+        XCTAssertEqual(manifest.libraries.count, 5)
+
+        for lib in manifest.libraries {
+            let fileName = (lib.file as NSString).deletingPathExtension
+            let ext = (lib.file as NSString).pathExtension
+            let fileURL = try XCTUnwrap(
+                bundle.url(forResource: fileName, withExtension: ext, subdirectory: "JS")
+                    ?? bundle.url(forResource: fileName, withExtension: ext),
+                "Missing bundled JS asset: \(lib.file)"
+            )
+            let data = try Data(contentsOf: fileURL)
+            let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            XCTAssertEqual(digest, lib.sha256, "SHA-256 mismatch for \(lib.name) (\(lib.file))")
+        }
     }
 }

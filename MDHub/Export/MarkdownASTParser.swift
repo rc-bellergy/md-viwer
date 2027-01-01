@@ -38,6 +38,7 @@ indirect enum MarkdownBlock: Equatable {
 
 enum MarkdownASTParserError: LocalizedError {
     case missingMarkedJS
+    case inputTooLarge(actualBytes: Int, maxBytes: Int)
     case jsContextFailure(String)
     case invalidASTPayload
 
@@ -45,6 +46,10 @@ enum MarkdownASTParserError: LocalizedError {
         switch self {
         case .missingMarkedJS:
             return "Could not locate bundled marked.min.js for Markdown parsing."
+        case .inputTooLarge(let actualBytes, let maxBytes):
+            let actualStr = ByteCountFormatter.string(fromByteCount: Int64(actualBytes), countStyle: .file)
+            let maxStr = ByteCountFormatter.string(fromByteCount: Int64(maxBytes), countStyle: .file)
+            return "Markdown input is too large to export (\(actualStr); maximum supported size is \(maxStr))."
         case .jsContextFailure(let message):
             return "Markdown parser error: \(message)"
         case .invalidASTPayload:
@@ -56,6 +61,8 @@ enum MarkdownASTParserError: LocalizedError {
 /// Parses Markdown into structured blocks & inlines using the bundled `marked.min.js` via JavaScriptCore,
 /// matching the exact GFM dialect used in the live preview.
 enum MarkdownASTParser {
+    static let maxMarkdownBytes = 16 * 1024 * 1024
+
     private static let markedScriptSource: String? = {
         let bundles = [Bundle.main, Bundle(for: AppSettings.self)]
         for bundle in bundles {
@@ -68,7 +75,15 @@ enum MarkdownASTParser {
         return nil
     }()
 
-    static func parse(_ markdown: String, breaks: Bool = true) throws -> [MarkdownBlock] {
+    static func parse(
+        _ markdown: String,
+        breaks: Bool = true,
+        maxBytes: Int = maxMarkdownBytes
+    ) throws -> [MarkdownBlock] {
+        let byteCount = markdown.utf8.count
+        guard byteCount <= maxBytes else {
+            throw MarkdownASTParserError.inputTooLarge(actualBytes: byteCount, maxBytes: maxBytes)
+        }
         guard let scriptSource = markedScriptSource else {
             throw MarkdownASTParserError.missingMarkedJS
         }

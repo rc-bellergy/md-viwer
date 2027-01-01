@@ -798,4 +798,86 @@ final class DocxImporterTests: XCTestCase {
         XCTAssertTrue(md.contains("OpenCalc"))
         XCTAssertTrue(md.contains("[SafeParen](https://example.com/path%281%29%3Cx%3E)"))
     }
+
+    func testDocxParserEnforcesMediaExtensionAllowlistAndCountCap() throws {
+        // 1. Disallowed extensions (.html, .svg, .command, .bin) are ignored; safe raster (.png) is kept
+        let relsXML = """
+        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+          <Relationship Id="rIdPNG" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/safe.png"/>
+          <Relationship Id="rIdHTML" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/evil.html"/>
+          <Relationship Id="rIdSVG" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/vector.svg"/>
+          <Relationship Id="rIdCMD" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/run.command"/>
+          <Relationship Id="rIdNoExt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/payload"/>
+        </Relationships>
+        """
+
+        func drawingParagraph(relID: String, idx: Int) -> String {
+            """
+            <w:p><w:r><w:drawing><wp:inline>
+              <wp:docPr id="\(idx)" name="Img\(idx)"/>
+              <a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:embed="\(relID)"/></pic:blipFill></pic:pic></a:graphicData></a:graphic>
+            </wp:inline></w:drawing></w:r></w:p>
+            """
+        }
+
+        let bodyXML = [
+            drawingParagraph(relID: "rIdPNG", idx: 1),
+            drawingParagraph(relID: "rIdHTML", idx: 2),
+            drawingParagraph(relID: "rIdSVG", idx: 3),
+            drawingParagraph(relID: "rIdCMD", idx: 4),
+            drawingParagraph(relID: "rIdNoExt", idx: 5)
+        ].joined(separator: "\n")
+
+        let docxData = try makeDocxData(
+            bodyXML: bodyXML,
+            relsXML: relsXML,
+            extraEntries: [
+                "word/media/safe.png": samplePNGData(),
+                "word/media/evil.html": Data("<script>alert(1)</script>".utf8),
+                "word/media/vector.svg": Data("<svg onload=alert(1)></svg>".utf8),
+                "word/media/run.command": Data("#!/bin/sh\necho pwn\n".utf8),
+                "word/media/payload": Data("RAW".utf8)
+            ]
+        )
+
+        let doc = try DocxParser.parse(data: docxData, fileName: "MediaFilter.docx")
+        XCTAssertEqual(doc.orderedMediaIDs.count, 1)
+        XCTAssertEqual(doc.media.values.first?.suggestedFileName, "safe.png")
+
+        let assetsDir = try DocxImporter.writeMediaFiles(
+            from: doc,
+            into: tempDirectory,
+            assetsFolderName: "MediaFilter_assets"
+        )
+        let writtenFiles = try FileManager.default.contentsOfDirectory(atPath: assetsDir.path)
+        XCTAssertEqual(writtenFiles, ["safe.png"])
+
+        // 2. Media count cap (DocxParser.maxMediaCount)
+        let countOverCap = DocxParser.maxMediaCount + 5
+        var capRels: [String] = []
+        var capBody: [String] = []
+        var capEntries: [String: Data] = [:]
+        let png = samplePNGData()
+        for i in 1...countOverCap {
+            let relID = "rId\(i)"
+            let name = "img\(i).png"
+            capRels.append(#"<Relationship Id="\#(relID)" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/\#(name)"/>"#)
+            capBody.append(drawingParagraph(relID: relID, idx: i))
+            capEntries["word/media/\(name)"] = png
+        }
+        let capRelsXML = """
+        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+        \(capRels.joined(separator: "\n"))
+        </Relationships>
+        """
+        let capDocxData = try makeDocxData(
+            bodyXML: capBody.joined(separator: "\n"),
+            relsXML: capRelsXML,
+            extraEntries: capEntries
+        )
+        let capDoc = try DocxParser.parse(data: capDocxData, fileName: "ManyImages.docx")
+        XCTAssertEqual(capDoc.orderedMediaIDs.count, DocxParser.maxMediaCount)
+    }
 }
