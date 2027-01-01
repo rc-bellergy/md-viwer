@@ -28,7 +28,7 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.mdhub.encrypted-markdown</string>
+				<string>io.github.rc-bellergy.mdhub.encrypted-markdown</string>
 			</array>
 		</dict>
 	</array>
@@ -58,7 +58,7 @@
 			<key>UTTypeDescription</key>
 			<string>MDHub Encrypted Markdown Note</string>
 			<key>UTTypeIdentifier</key>
-			<string>com.mdhub.encrypted-markdown</string>
+			<string>io.github.rc-bellergy.mdhub.encrypted-markdown</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>

@@ -6,8 +6,8 @@ window.MathJax = {
         processEnvironments: false
     },
     options: {
-        ignoreHtmlClass: 'omd-no-math',
-        processHtmlClass: 'omd-math'
+        ignoreHtmlClass: 'mdhub-no-math',
+        processHtmlClass: 'mdhub-math'
     },
     svg: {
         fontCache: 'none'

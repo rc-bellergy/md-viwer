@@ -2,7 +2,7 @@ import Foundation
 import WebKit
 
 final class LocalImageSchemeHandler: NSObject, WKURLSchemeHandler {
-    static let scheme = "omd-local"
+    static let scheme = "mdhub-local"
 
     private let documentDirectoryProvider: () -> URL?
     private let authorizedFoldersProvider: () -> [URL]

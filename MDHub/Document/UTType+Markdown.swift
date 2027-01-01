@@ -15,7 +15,7 @@ extension UTType {
     }
 
     static let encryptedMarkdownNote = UTType(
-        exportedAs: "com.mdhub.encrypted-markdown",
+        exportedAs: "io.github.rc-bellergy.mdhub.encrypted-markdown",
         conformingTo: .data
     )
 

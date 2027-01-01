@@ -14,7 +14,7 @@ Each window supports both **Single-File Mode** and **Folder Workspace Mode** sea
 - **`WorkspaceSession` (`MDHub/App/WorkspaceSession.swift`)**: Central state machine for a window (`emptyWorkspace`, `editingPlaintext`, `editingEncrypted`, `lockedEncrypted`), handling file switching, save/reload, async PBKDF2/AES-GCM work with lock-generation guards, auto-lock timers, and security-scoped folder access.
 - **`FolderTreeController` (`MDHub/Workspace/FolderTreeController.swift`)**: Lazy directory tree loader with live `DispatchSource` filesystem watching, inode replacement detection, APFS case-only rename handling, and context-menu CRUD.
 - **`HighlightingTextView` (`MDHub/Editor/`)**: AppKit `NSTextView` subclass providing live syntax highlighting (keeping `document.text` pure UTF-8 Markdown and respecting IME composition), non-destructive inline images via `NSLayoutManagerDelegate`, ordered-list auto-continuation, and `MWeb`-style key bindings (`KeyBindingManager`).
-- **`PreviewController` (`MDHub/Preview/`)**: `WKWebView` wrapper serving bundled offline assets (`marked.min.js`, `highlight.min.js`, `MathJax` v3 `tex-svg.js`). Updates `#content` and `#toc` incrementally via `evaluateJavaScript` to avoid flicker, with one-way scroll sync from Editor to Preview. Local images are loaded through `LocalImageSchemeHandler` (`omd-local://`).
+- **`PreviewController` (`MDHub/Preview/`)**: `WKWebView` wrapper serving bundled offline assets (`marked.min.js`, `highlight.min.js`, `purify.min.js`, `mermaid.min.js`, `MathJax` v3 `tex-svg.js`). Updates `#content` and `#toc` incrementally via `evaluateJavaScript` to avoid flicker, with one-way scroll sync from Editor to Preview. Local images are loaded through `LocalImageSchemeHandler` (`mdhub-local://`).
 - **Import & Export (`MDHub/Import/`, `MDHub/Export/`)**: Native OOXML `.docx` and `.xlsx` parsers/converters and native `.docx` / paginated A4 PDF exporters using `ZipArchive`. Export is blocked for encrypted notes via `EncryptedExportGuard`.
 
 ---
@@ -37,7 +37,7 @@ MDHub/
 ├── Export/       # PDFExporter, DocxExporter, DocxOOXMLBuilder, DocxTemplateInspector,
 │                 # MarkdownASTParser, ZipArchive, EncryptedExportGuard
 ├── Settings/     # AppSettings, PreferencesView, LaTeXSettingsSheet, ThemeManager, DocxTemplateManager
-└── Resources/    # Assets.xcassets, preview-shell.html, bundled JS (marked, highlight.js, MathJax),
+└── Resources/    # Assets.xcassets, preview-shell.html, bundled JS (marked, highlight.js, DOMPurify, Mermaid, MathJax),
                   # built-in CSS themes
 MDHubTests/       # Unit and integration tests (XCTest)
 ```

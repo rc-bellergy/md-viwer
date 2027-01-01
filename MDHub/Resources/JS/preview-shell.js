@@ -21,9 +21,9 @@
         'audio', 'video', 'source', 'track', 'canvas', 'dialog', 'portal'
     ];
 
-    const ALLOWED_URI_PATTERN = /^(?:(?:https?|mailto|omd-local):|data:image\/|#|(?:[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$)))/i;
-    const SAFE_LOCAL_OR_DATA_IMAGE_SRC_PATTERN = /^(?:omd-local:\/\/(?:doc|abs)\b|data:image\/(?:png|jpe?g|gif|webp|svg\+xml|bmp|tiff|x-icon|vnd\.microsoft\.icon|heic|heif|avif)[;,])/i;
-    const DANGEROUS_HREF_SCHEME_PATTERN = /^(?:javascript|vbscript|data|file|omd-local|blob):/i;
+    const ALLOWED_URI_PATTERN = /^(?:(?:https?|mailto|mdhub-local):|data:image\/|#|(?:[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$)))/i;
+    const SAFE_LOCAL_OR_DATA_IMAGE_SRC_PATTERN = /^(?:mdhub-local:\/\/(?:doc|abs)\b|data:image\/(?:png|jpe?g|gif|webp|svg\+xml|bmp|tiff|x-icon|vnd\.microsoft\.icon|heic|heif|avif)[;,])/i;
+    const DANGEROUS_HREF_SCHEME_PATTERN = /^(?:javascript|vbscript|data|file|mdhub-local|blob):/i;
     const DANGEROUS_STYLE_PATTERN = /(?:url\s*\(|expression\s*\(|@import|javascript\s*:|-moz-binding)/i;
 
     function classifyImageSrc(src, allowRemoteImages) {
@@ -71,7 +71,7 @@
 
         function addPlaceholder(tex, isDisplay, rawMatch) {
             const id = placeholders.length;
-            const token = 'OMDMATHTOKEN' + id + 'END';
+            const token = 'MDHUBMATHTOKEN' + id + 'END';
             placeholders.push({
                 token: token,
                 tex: tex,
@@ -306,13 +306,13 @@
             const entry = placeholders[idx];
             const safeTex = escapeHTML(entry.tex);
             const wrapped = entry.isDisplay
-                ? '<span class="omd-math omd-math-display">\\[' + safeTex + '\\]</span>'
-                : '<span class="omd-math omd-math-inline">\\(' + safeTex + '\\)</span>';
+                ? '<span class="mdhub-math mdhub-math-display">\\[' + safeTex + '\\]</span>'
+                : '<span class="mdhub-math mdhub-math-inline">\\(' + safeTex + '\\)</span>';
             restored = restored.split(entry.token).join(wrapped);
         }
         const preamble = buildMacroPreamble(customMacros);
         if (preamble) {
-            restored = '<span class="omd-math" style="display:none">\\(' + escapeHTML(preamble) + '\\)</span>' + restored;
+            restored = '<span class="mdhub-math" style="display:none">\\(' + escapeHTML(preamble) + '\\)</span>' + restored;
         }
         return restored;
     }
@@ -321,7 +321,7 @@
         if (!href) return '';
         const trimmed = String(href).trim();
         const revSuffix = Number(authRev) > 0 ? '&rev=' + encodeURIComponent(String(authRev)) : '';
-        if (/^(https?:|data:|omd-local:|mailto:|#)/i.test(trimmed)) {
+        if (/^(https?:|data:|mdhub-local:|mailto:|#)/i.test(trimmed)) {
             return trimmed;
         }
         if (/^file:\/\//i.test(trimmed)) {
@@ -331,16 +331,16 @@
                 try {
                     pathname = decodeURIComponent(pathname);
                 } catch (_) {}
-                return 'omd-local://abs?path=' + encodeURIComponent(pathname) + revSuffix;
+                return 'mdhub-local://abs?path=' + encodeURIComponent(pathname) + revSuffix;
             } catch (_) {
-                return 'omd-local://abs?path=' + encodeURIComponent(trimmed.replace(/^file:\/\//i, '')) + revSuffix;
+                return 'mdhub-local://abs?path=' + encodeURIComponent(trimmed.replace(/^file:\/\//i, '')) + revSuffix;
             }
         }
         if (trimmed.startsWith('/')) {
-            return 'omd-local://abs?path=' + encodeURIComponent(trimmed) + revSuffix;
+            return 'mdhub-local://abs?path=' + encodeURIComponent(trimmed) + revSuffix;
         }
         const normalizedRel = trimmed.replace(/^\.\//, '');
-        return 'omd-local://doc?path=' + encodeURIComponent(normalizedRel) + revSuffix;
+        return 'mdhub-local://doc?path=' + encodeURIComponent(normalizedRel) + revSuffix;
     }
 
     function ensureDOMPurifyConfigured() {
@@ -428,7 +428,7 @@
     function slugifyHeading(text, usedIDs) {
         const plain = String(text || '')
             .replace(/<[^>]+>/g, '')
-            .replace(/OMDMATHTOKEN\d+END/g, 'math')
+            .replace(/MDHUBMATHTOKEN\d+END/g, 'math')
             .toLowerCase()
             .trim()
             .replace(/[^\w\s-]/g, '')
@@ -471,7 +471,7 @@
 
     function countExtraNewlinesInRaw(raw, placeholderMap) {
         let extra = 0;
-        const re = /OMDMATHTOKEN(\d+)END/g;
+        const re = /MDHUBMATHTOKEN(\d+)END/g;
         let match;
         while ((match = re.exec(raw)) !== null) {
             const entry = placeholderMap[Number(match[1])];
@@ -501,7 +501,7 @@
 
     async function renderMermaidElement(wrapper, source) {
         if (!ensureMermaidConfigured()) return;
-        const renderId = 'omd-mermaid-' + (++mermaidRenderCounter);
+        const renderId = 'mdhub-mermaid-' + (++mermaidRenderCounter);
         try {
             const result = await window.mermaid.render(renderId, source);
             if (!wrapper.isConnected) return;
@@ -603,7 +603,7 @@
             const id = slugifyHeading(text, usedIDs);
             const plainLabel = String(text || '')
                 .replace(/<[^>]+>/g, '')
-                .replace(/OMDMATHTOKEN\d+END/g, '')
+                .replace(/MDHUBMATHTOKEN\d+END/g, '')
                 .trim() || ('Heading ' + level);
             headings.push({ level: level, id: id, label: plainLabel });
             return '<h' + level + ' id="' + escapeHTML(id) + '">' + text + '</h' + level + '>\n';
@@ -644,7 +644,7 @@
 
         const sanitizedHTML = sanitizeRenderedHTML(withMathHTML, authRev, allowRemoteImages);
 
-        contentEl.className = 'omd-no-math';
+        contentEl.className = 'mdhub-no-math';
         contentEl.innerHTML = sanitizedHTML;
 
         if (enableTOC) {
