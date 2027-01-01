@@ -181,6 +181,7 @@ struct MarkdownEditorView: NSViewRepresentable {
 
         func textDidChange(_ notification: Notification) {
             guard let textView = notification.object as? HighlightingTextView,
+                  !textView.isResettingConfidentialState,
                   !textView.hasMarkedText() else {
                 return
             }
