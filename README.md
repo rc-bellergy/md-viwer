@@ -1,5 +1,10 @@
 # MDHub
 
+[![macOS 14.0+](https://img.shields.io/badge/macOS-14.0%2B-000000?logo=apple&logoColor=white)](https://www.apple.com/macos/)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![CI](https://github.com/rc-bellergy/mdhub/actions/workflows/ci.yml/badge.svg)](https://github.com/rc-bellergy/mdhub/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/rc-bellergy/mdhub)](https://github.com/rc-bellergy/mdhub/releases)
+
 A fast, native macOS Markdown editor and offline live previewer. Organize your notes in folders, import and export Word/Excel/PDF files, and keep private Markdown notes safe with built-in `.mdenc` encryption.
 
 ![MDHub Folder Workspace with live preview](docs/images/workspace-split-view.png)
@@ -48,6 +53,32 @@ Adjust fonts, editor behavior, themes, export templates, and auto-lock settings 
 
 ---
 
+## Installation
+
+### Requirements
+- **macOS 14.0 (Sonoma)** or later (Apple Silicon & Intel)
+
+### Download Prebuilt App
+1. Download the latest `MDHub-vX.Y.Z-macOS.zip` from [GitHub Releases](https://github.com/rc-bellergy/mdhub/releases).
+2. Unzip and drag `MDHub.app` into `/Applications`.
+3. *(Optional)* Verify the download checksum using the accompanying `.sha256` file:
+   ```bash
+   shasum -a 256 -c MDHub-vX.Y.Z-macOS.zip.sha256
+   ```
+4. If macOS Gatekeeper warns about an unsigned/unnotarized open-source build on first launch, right-click `MDHub.app` → **Open** (or allow it in **System Settings → Privacy & Security**).
+
+### Build from Source
+Requires Xcode 15.0+ with zero external Swift Package dependencies:
+
+```bash
+git clone https://github.com/rc-bellergy/mdhub.git
+cd mdhub
+xcodebuild build -project MDHub.xcodeproj -scheme MDHub -configuration Release -destination 'platform=macOS' -derivedDataPath DerivedData
+ditto DerivedData/Build/Products/Release/MDHub.app /Applications/MDHub.app
+```
+
+---
+
 ## Quick Start
 
 1. **Open a single note** with **File → Open…** (`⌘O`), or **create a new note** (`⌘N`).
@@ -64,3 +95,21 @@ Technical details, security specs, shortcuts, and developer guides live in `docs
 - [Keyboard Shortcuts](docs/shortcuts.md) — Complete shortcut list for files, folders, encryption, import/export, and editor formatting
 - [Encryption & Security Specification](docs/security.md) — `.mdenc` (`MDHUBENC` v1) format, zero-plaintext-residue design, auto-lock behavior, and comparison with legacy VS Code `Encryptor`
 - [Architecture & Developer Guide](docs/architecture.md) — Project layout, architecture overview, and build/test commands
+- [Changelog](CHANGELOG.md) — Release history and notable changes
+
+---
+
+## Contributing
+
+Contributions, bug reports, and feature ideas are welcome! Please read:
+- [Contributing Guide](CONTRIBUTING.md)
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Security Policy](SECURITY.md) *(for private vulnerability disclosure)*
+
+---
+
+## License & Disclaimer
+
+MDHub is free software licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see [LICENSE](LICENSE) for full terms. Third-party JavaScript libraries bundled for offline rendering are attributed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+
+> **Disclaimer of Warranty & Limitation of Liability:** This software is provided **"AS IS"**, without warranty of any kind, express or implied, in accordance with Sections 15–17 of the GNU GPL v3.0. In no event shall the authors or copyright holders be liable for any claim, damages, data loss, or other liability arising from the use of this software—including bugs, accidental file deletion, or forgotten `.mdenc` passwords. MDHub has not undergone an independent third-party security audit; always maintain regular backups of your important notes.

@@ -1,8 +1,25 @@
-.worktrees/
-.superpowers/
-DerivedData/
+# macOS
 .DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Xcode & Swift build artifacts
+DerivedData/
+.build/
 *.xcuserstate
 xcuserdata/
+*.xcworkspace/xcuserdata/
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+*.xccheckout
+*.xcscmblueprint
+
+# Local agent / workspace artifacts
+.worktrees/
+.superpowers/
 docs/security-review.md
 docs/superpowers/

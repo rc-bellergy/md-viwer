@@ -1,0 +1,54 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & Publish macOS Release
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run Tests Before Packaging
+        run: |
+          xcodebuild test \
+            -project MDHub.xcodeproj \
+            -scheme MDHub \
+            -destination 'platform=macOS' \
+            -derivedDataPath DerivedData \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Build Release App
+        run: |
+          xcodebuild build \
+            -project MDHub.xcodeproj \
+            -scheme MDHub \
+            -configuration Release \
+            -destination 'platform=macOS' \
+            -derivedDataPath DerivedData
+
+      - name: Package MDHub.app Archive & Checksum
+        run: |
+          VERSION="${GITHUB_REF_NAME}"
+          ARCHIVE="MDHub-${VERSION}-macOS.zip"
+          ditto -c -k --sequesterRsrc --keepParent \
+            DerivedData/Build/Products/Release/MDHub.app \
+            "${ARCHIVE}"
+          shasum -a 256 "${ARCHIVE}" > "${ARCHIVE}.sha256"
+          echo "ARCHIVE=${ARCHIVE}" >> "$GITHUB_ENV"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            ${{ env.ARCHIVE }}
+            ${{ env.ARCHIVE }}.sha256

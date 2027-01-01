@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability Report
+    url: https://github.com/rc-bellergy/mdhub/security/advisories/new
+    about: Privately report security, encryption (.mdenc), or WebView CSP vulnerabilities.
